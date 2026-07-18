@@ -1,0 +1,59 @@
+{
+  "name": "desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Grossiste ERP desktop client",
+  "author": "Grossiste ERP",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev:shell": "wait-on http://localhost:5173 http://localhost:4000/health && electron .",
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc --noEmit -p tsconfig.json",
+    "start": "electron .",
+    "dist:dir": "electron-builder --dir --config.win.target=dir",
+    "dist:win": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "electron": "35.1.5",
+    "electron-builder": "^26.0.12",
+    "typescript": "^5.8.2",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "tn.grossiste.erp",
+    "productName": "Grossiste ERP",
+    "directories": {
+      "output": "release"
+    },
+    "npmRebuild": false,
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web-dist"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Grossiste-ERP-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Grossiste ERP"
+    }
+  }
+}

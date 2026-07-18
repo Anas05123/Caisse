@@ -1,0 +1,117 @@
+I am building a full desktop ERP / grossiste management software for a Tunisian stationery wholesaler.
+
+Project path:
+C:\Users\Anas\Desktop\ALL ASSETS\Application for caisse
+
+Important context:
+- This is NOT a new project.
+- Do NOT rebuild from scratch.
+- You must continue editing and upgrading the EXISTING project.
+- The app is already structured as:
+  - frontend: React + TypeScript
+  - desktop app: Electron
+  - backend/API: Node.js + TypeScript
+  - database: PostgreSQL
+  - ORM: Prisma
+- The main frontend files are in:
+  - apps/web/src/App.tsx
+  - apps/web/src/styles.css
+- The backend uses real PostgreSQL data, not just demo data.
+
+Product vision:
+I want this software to feel like a real Tunisian/French commercial ERP used by wholesalers every day, similar to Megasoft / Sage-like business software:
+- dense
+- compact
+- fast
+- keyboard-friendly
+- document-driven
+- practical for older office users in Tunisia
+- not empty, modern SaaS style
+- not a student demo
+
+Main business scope:
+- clients
+- suppliers
+- products/articles
+- categories
+- warehouses / depot
+- stock and stock movements
+- Bon de Livraison
+- Facture
+- Facture Proforma
+- Facture d’avoir
+- purchases / receptions
+- payments / reglements
+- client and supplier account history
+- reports
+- internal print preview
+- multi-window ERP workflow
+
+Current important state of the software:
+- BL (Bon de Livraison) is already one of the strongest modules
+- standalone/floating ERP-style windows exist
+- client and supplier fiches exist
+- product/article fiche exists
+- right-click context menus exist for many modules
+- internal print preview exists inside the app
+- client account history can open linked operations
+- supplier account/history was also improved to open linked operations
+- sales and purchases can open in view/edit modes
+- a credit note / avoir generation entry point from sales invoice was started
+- many operations already open in separate windows instead of being trapped in one page
+
+Very important UX direction:
+I want major features to feel like real ERP operation windows.
+Do NOT trap large forms as sticky content below lists.
+Use:
+- separate internal ERP-style windows
+- or separate standalone operation windows
+- not cluttered embedded panels
+
+Very important visual direction:
+- dense ERP-like UI
+- smaller fields
+- better use of full window width
+- readable for older users
+- stronger hierarchy
+- compact tabs
+- compact finance panels
+- practical line grids
+- classic professional business look
+- modernized, but still ERP-like
+
+Very important behavior rules:
+- keep using the existing architecture
+- preserve existing business logic where possible
+- enhance, don’t reset
+- if a real linked operation exists, open that operation instead of showing dead text
+- separate “view” from “edit” when useful
+- keep right-click context actions ERP-style
+- keep print/PDF preview inside the app, not outside in browser
+- BL / Facture / Achat / Reglements should behave like real operations
+
+Development style expectations:
+- do real code changes, not placeholders
+- inspect the existing code first
+- do not invent a totally new structure if the current one can be improved
+- keep the PostgreSQL/Prisma structure clean
+- preserve floating/standalone window workflow
+- keep improving the current ERP direction
+
+What I usually want next:
+- stronger Reglements/payment settlement workflow
+- stronger Achat / Bon de Reception workflow
+- better Avoir/correction flow
+- printable client/supplier statements
+- stronger linked navigation between accounting/history and operations
+- more ERP UI polish
+
+When you continue:
+1. inspect the existing implementation first
+2. identify what is already done
+3. continue from there
+4. make the software more like a real Tunisian grossiste ERP
+5. prefer improving the app/desktop behavior, since Electron uses the same frontend
+
+Do not answer with only ideas.
+Actually continue the implementation in the existing codebase.

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: stationery-grossiste-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: grossiste
+      POSTGRES_USER: grossiste
+      POSTGRES_PASSWORD: grossiste_secure_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grossiste -d grossiste"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

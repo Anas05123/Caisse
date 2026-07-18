@@ -1,0 +1,17 @@
+node_modules
+dist
+build
+.env
+.DS_Store
+coverage
+*.log
+.turbo
+apps/api/generated
+.env.*
+apps/desktop/release
+apps/desktop/release-setup
+apps/desktop/release-setup-fixed
+apps/desktop/release-test
+*.exe
+*.blockmap
+*.sql

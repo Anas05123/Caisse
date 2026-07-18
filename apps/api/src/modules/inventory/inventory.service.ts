@@ -1,0 +1,484 @@
+import { Prisma, StockMovementType } from "@prisma/client";
+
+import { badRequest, notFound } from "../../lib/errors.js";
+import { prisma } from "../../lib/prisma.js";
+import { decimalToNumber } from "../../lib/serialize.js";
+
+function contains(search?: string) {
+  return search ? { contains: search, mode: "insensitive" as const } : undefined;
+}
+
+function escapeCsvCell(value: string | number | null | undefined) {
+  const raw = value == null ? "" : String(value);
+  return `"${raw.replaceAll('"', '""')}"`;
+}
+
+function productSelect() {
+  return {
+    category: true,
+    stockLevels: {
+      select: {
+        quantity: true,
+      },
+    },
+  } satisfies Prisma.ProductInclude;
+}
+
+export async function listProducts(search?: string) {
+  const products = await prisma.product.findMany({
+    where: search
+      ? {
+          OR: [
+            { code: contains(search) },
+            { barcode: contains(search) },
+            { name: contains(search) },
+            { category: { name: contains(search) } },
+          ],
+        }
+      : undefined,
+    include: productSelect(),
+    orderBy: [{ isActive: "desc" }, { name: "asc" }],
+  });
+
+  return products.map((product) => ({
+    id: product.id,
+    code: product.code,
+    barcode: product.barcode,
+    name: product.name,
+    description: product.description,
+    categoryId: product.categoryId,
+    categoryName: product.category.name,
+    unitLabel: product.unitLabel,
+    packagingFormat: product.packagingFormat,
+    purchasePrice: decimalToNumber(product.purchasePrice),
+    wholesalePrice: decimalToNumber(product.wholesalePrice),
+    retailPrice: product.retailPrice ? decimalToNumber(product.retailPrice) : null,
+    reorderPoint: decimalToNumber(product.reorderPoint),
+    taxRate: decimalToNumber(product.taxRate),
+    isActive: product.isActive,
+    totalStock: product.stockLevels.reduce((sum, level) => sum + decimalToNumber(level.quantity), 0),
+    createdAt: product.createdAt.toISOString(),
+  }));
+}
+
+export async function createProduct(input: {
+  code: string;
+  barcode?: string | null;
+  name: string;
+  description?: string | null;
+  categoryId: string;
+  unitLabel: string;
+  packagingFormat?: string | null;
+  purchasePrice: number;
+  wholesalePrice: number;
+  retailPrice?: number | null;
+  reorderPoint: number;
+  taxRate: number;
+  isActive: boolean;
+}) {
+  const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
+
+  if (!category) {
+    throw badRequest("Selected category does not exist");
+  }
+
+  return prisma.product.create({
+    data: {
+      ...input,
+      barcode: input.barcode || null,
+      description: input.description ?? null,
+      packagingFormat: input.packagingFormat ?? null,
+      retailPrice: input.retailPrice ?? null,
+    },
+  });
+}
+
+export async function updateProduct(id: string, input: Parameters<typeof createProduct>[0]) {
+  const existing = await prisma.product.findUnique({ where: { id } });
+
+  if (!existing) {
+    throw notFound("Product not found");
+  }
+
+  return prisma.product.update({
+    where: { id },
+    data: {
+      ...input,
+      barcode: input.barcode || null,
+      description: input.description ?? null,
+      packagingFormat: input.packagingFormat ?? null,
+      retailPrice: input.retailPrice ?? null,
+    },
+  });
+}
+
+export async function importProducts(rows: Array<{
+  code: string;
+  barcode?: string | null;
+  name: string;
+  categoryCode: string;
+  categoryName: string;
+  purchasePrice: number;
+  wholesalePrice: number;
+  retailPrice?: number | null;
+  taxRate: number;
+  reorderPoint: number;
+  unitLabel: string;
+  packagingFormat?: string | null;
+}>) {
+  let created = 0;
+  let updated = 0;
+  const errors: string[] = [];
+
+  await prisma.$transaction(async (transaction) => {
+    for (const [index, row] of rows.entries()) {
+      try {
+        const normalizedCode = row.code.trim().toUpperCase();
+        const normalizedBarcode = row.barcode?.trim() ? row.barcode.trim() : null;
+        let category = await transaction.category.findFirst({
+          where: {
+            OR: [
+              { code: row.categoryCode.trim().toUpperCase() },
+              { name: row.categoryName.trim() },
+            ],
+          },
+        });
+
+        if (!category) {
+          category = await transaction.category.create({
+            data: {
+              code: row.categoryCode.trim().toUpperCase(),
+              name: row.categoryName.trim(),
+              isActive: true,
+            },
+          });
+        }
+
+        const existing = await transaction.product.findFirst({
+          where: {
+            OR: [
+              { code: normalizedCode },
+              ...(normalizedBarcode ? [{ barcode: normalizedBarcode }] : []),
+            ],
+          },
+        });
+
+        const payload = {
+          code: normalizedCode,
+          barcode: normalizedBarcode,
+          name: row.name.trim(),
+          categoryId: category.id,
+          unitLabel: row.unitLabel.trim(),
+          packagingFormat: row.packagingFormat?.trim() || null,
+          purchasePrice: row.purchasePrice,
+          wholesalePrice: row.wholesalePrice,
+          retailPrice: row.retailPrice ?? null,
+          reorderPoint: row.reorderPoint,
+          taxRate: row.taxRate,
+          isActive: true,
+        };
+
+        if (existing) {
+          await transaction.product.update({
+            where: { id: existing.id },
+            data: payload,
+          });
+          updated += 1;
+        } else {
+          await transaction.product.create({
+            data: payload,
+          });
+          created += 1;
+        }
+      } catch (error) {
+        errors.push(`Row ${index + 1}: ${error instanceof Error ? error.message : "Unknown import error"}`);
+      }
+    }
+
+    if (errors.length > 0) {
+      throw badRequest(errors.join("\n"));
+    }
+  });
+
+  return {
+    imported: created + updated,
+    created,
+    updated,
+    errors,
+  };
+}
+
+export async function exportProductsCsv() {
+  const products = await prisma.product.findMany({
+    include: {
+      category: true,
+    },
+    orderBy: [{ code: "asc" }],
+  });
+
+  const lines = [
+    ["code", "barcode", "designation", "category_code", "category_name", "purchase_price", "sale_price", "retail_price", "tax_rate", "reorder_point", "unit", "packaging"].join(","),
+    ...products.map((product) => [
+      escapeCsvCell(product.code),
+      escapeCsvCell(product.barcode),
+      escapeCsvCell(product.name),
+      escapeCsvCell(product.category.code),
+      escapeCsvCell(product.category.name),
+      escapeCsvCell(decimalToNumber(product.purchasePrice)),
+      escapeCsvCell(decimalToNumber(product.wholesalePrice)),
+      escapeCsvCell(product.retailPrice ? decimalToNumber(product.retailPrice) : ""),
+      escapeCsvCell(decimalToNumber(product.taxRate)),
+      escapeCsvCell(decimalToNumber(product.reorderPoint)),
+      escapeCsvCell(product.unitLabel),
+      escapeCsvCell(product.packagingFormat),
+    ].join(",")),
+  ];
+
+  return lines.join("\n");
+}
+
+export async function deleteProduct(id: string) {
+  const existing = await prisma.product.findUnique({
+    where: { id },
+    include: {
+      stockLevels: true,
+      movements: { select: { id: true } },
+    },
+  });
+
+  if (!existing) {
+    throw notFound("Product not found");
+  }
+
+  const totalStock = existing.stockLevels.reduce((sum, level) => sum + decimalToNumber(level.quantity), 0);
+
+  if (totalStock !== 0 || existing.movements.length > 0) {
+    throw badRequest("Product has stock history and cannot be deleted");
+  }
+
+  await prisma.product.delete({ where: { id } });
+}
+
+export async function listStockLevels(filters: {
+  search?: string;
+  warehouseId?: string;
+  productId?: string;
+  lowStock?: boolean;
+}) {
+  const levels = await prisma.stockLevel.findMany({
+    where: {
+      warehouseId: filters.warehouseId,
+      productId: filters.productId,
+      product: filters.search
+        ? {
+            OR: [
+              { code: contains(filters.search) },
+              { barcode: contains(filters.search) },
+              { name: contains(filters.search) },
+            ],
+          }
+        : undefined,
+    },
+    include: {
+      product: true,
+      warehouse: true,
+    },
+    orderBy: [{ warehouse: { name: "asc" } }, { product: { name: "asc" } }],
+  });
+
+  const mapped = levels.map((level) => ({
+    id: level.id,
+    productId: level.productId,
+    productCode: level.product.code,
+    productName: level.product.name,
+    warehouseId: level.warehouseId,
+    warehouseCode: level.warehouse.code,
+    warehouseName: level.warehouse.name,
+    quantity: decimalToNumber(level.quantity),
+    reservedQuantity: decimalToNumber(level.reservedQuantity),
+    reorderPoint: decimalToNumber(level.product.reorderPoint),
+  }));
+
+  return filters.lowStock
+    ? mapped.filter((level) => level.quantity <= level.reorderPoint)
+    : mapped;
+}
+
+export async function listStockMovements(filters: {
+  search?: string;
+  warehouseId?: string;
+  productId?: string;
+}) {
+  const movements = await prisma.stockMovement.findMany({
+    where: {
+      warehouseId: filters.warehouseId,
+      productId: filters.productId,
+      product: filters.search
+        ? {
+            OR: [
+              { code: contains(filters.search) },
+              { barcode: contains(filters.search) },
+              { name: contains(filters.search) },
+            ],
+          }
+        : undefined,
+    },
+    include: {
+      product: true,
+      warehouse: true,
+      createdBy: true,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  return movements.map((movement) => ({
+    id: movement.id,
+    productId: movement.productId,
+    productName: movement.product.name,
+    warehouseId: movement.warehouseId,
+    warehouseName: movement.warehouse.name,
+    type: movement.type,
+    quantity: decimalToNumber(movement.quantity),
+    previousQuantity: decimalToNumber(movement.previousQuantity),
+    newQuantity: decimalToNumber(movement.newQuantity),
+    notes: movement.notes,
+    referenceType: movement.referenceType,
+    referenceId: movement.referenceId,
+    createdAt: movement.createdAt.toISOString(),
+    createdBy: movement.createdBy?.fullName ?? null,
+  }));
+}
+
+export async function adjustStock(input: {
+  productId: string;
+  warehouseId: string;
+  quantityDelta: number;
+  type: StockMovementType;
+  notes?: string | null;
+  referenceType?: string | null;
+  referenceId?: string | null;
+  createdById?: string | null;
+}) {
+  if (input.quantityDelta === 0) {
+    throw badRequest("Quantity delta cannot be zero");
+  }
+
+  return prisma.$transaction(async (transaction) => {
+    return applyStockDeltaTransaction(transaction, input);
+  });
+}
+
+export async function applyStockDeltaTransaction(
+  transaction: Prisma.TransactionClient,
+  input: {
+    productId: string;
+    warehouseId: string;
+    quantityDelta: number;
+    type: StockMovementType;
+    notes?: string | null;
+    referenceType?: string | null;
+    referenceId?: string | null;
+    createdById?: string | null;
+  },
+) {
+  if (input.quantityDelta === 0) {
+    throw badRequest("Quantity delta cannot be zero");
+  }
+
+    const product = await transaction.product.findUnique({ where: { id: input.productId } });
+    const warehouse = await transaction.warehouse.findUnique({ where: { id: input.warehouseId } });
+
+    if (!product) {
+      throw notFound("Product not found");
+    }
+
+    if (!warehouse) {
+      throw notFound("Warehouse not found");
+    }
+
+    const existingLevel = await transaction.stockLevel.findUnique({
+      where: {
+        productId_warehouseId: {
+          productId: input.productId,
+          warehouseId: input.warehouseId,
+        },
+      },
+    });
+
+    const previousQuantity = decimalToNumber(existingLevel?.quantity ?? 0);
+    const nextQuantity = previousQuantity + input.quantityDelta;
+
+    if (nextQuantity < 0) {
+      throw badRequest("Stock cannot go negative");
+    }
+
+    const stockLevel = await transaction.stockLevel.upsert({
+      where: {
+        productId_warehouseId: {
+          productId: input.productId,
+          warehouseId: input.warehouseId,
+        },
+      },
+      create: {
+        productId: input.productId,
+        warehouseId: input.warehouseId,
+        quantity: nextQuantity,
+        reservedQuantity: 0,
+      },
+      update: {
+        quantity: nextQuantity,
+      },
+    });
+
+    const movement = await transaction.stockMovement.create({
+      data: {
+        productId: input.productId,
+        warehouseId: input.warehouseId,
+        createdById: input.createdById ?? null,
+        type: input.type,
+        quantity: Math.abs(input.quantityDelta),
+        previousQuantity,
+        newQuantity: nextQuantity,
+        notes: input.notes ?? null,
+        referenceType: input.referenceType ?? null,
+        referenceId: input.referenceId ?? null,
+      },
+      include: {
+        product: true,
+        warehouse: true,
+        createdBy: true,
+      },
+    });
+
+  return {
+    stockLevel: {
+      id: stockLevel.id,
+      productId: stockLevel.productId,
+      productCode: product.code,
+      productName: product.name,
+      warehouseId: stockLevel.warehouseId,
+      warehouseCode: warehouse.code,
+      warehouseName: warehouse.name,
+      quantity: decimalToNumber(stockLevel.quantity),
+      reservedQuantity: decimalToNumber(stockLevel.reservedQuantity),
+      reorderPoint: decimalToNumber(product.reorderPoint),
+    },
+    movement: {
+      id: movement.id,
+      productId: movement.productId,
+      productName: movement.product.name,
+      warehouseId: movement.warehouseId,
+      warehouseName: movement.warehouse.name,
+      type: movement.type,
+      quantity: decimalToNumber(movement.quantity),
+      previousQuantity: decimalToNumber(movement.previousQuantity),
+      newQuantity: decimalToNumber(movement.newQuantity),
+      notes: movement.notes,
+      referenceType: movement.referenceType,
+      referenceId: movement.referenceId,
+      createdAt: movement.createdAt.toISOString(),
+      createdBy: movement.createdBy?.fullName ?? null,
+    },
+  };
+}
