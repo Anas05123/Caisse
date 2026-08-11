@@ -65,7 +65,7 @@ async function request<T>(
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(errorBody || `Request failed: ${response.status}`);
+    throw new Error(errorBody || `Requete echouee: ${response.status}`);
   }
 
   if (response.status === 204) {
@@ -75,12 +75,32 @@ async function request<T>(
   return response.json() as Promise<T>;
 }
 
+async function requestBlob(
+  baseUrl: string,
+  path: string,
+  query?: Record<string, string | boolean | undefined>,
+  authToken?: string | null,
+): Promise<Blob> {
+  const response = await fetch(buildUrl(baseUrl, path, query), {
+    headers: {
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(errorBody || `Requete echouee: ${response.status}`);
+  }
+
+  return response.blob();
+}
+
 export function createApi(baseUrl: string, authToken?: string | null) {
   const normalizedBaseUrl = normalizeApiBase(baseUrl);
 
   return {
     getHealth: () => request<{ status: string }>(normalizedBaseUrl, "/health"),
-    login: (payload: { email: string; password: string }) =>
+    login: (payload: { identifier?: string; email?: string; password: string }) =>
       request<LoginResult>(normalizedBaseUrl, "/api/auth/login", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -192,7 +212,7 @@ export function createApi(baseUrl: string, authToken?: string | null) {
     deleteProduct: (id: string) =>
       request<void>(normalizedBaseUrl, `/api/products/${id}`, { method: "DELETE" }, undefined, authToken),
     exportProductsCsv: () =>
-      `${normalizedBaseUrl}/api/products/export/csv${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, "/api/products/export/csv", undefined, authToken),
     getStockLevels: (query?: { search?: string; warehouseId?: string; productId?: string; lowStock?: boolean }) =>
       request<StockLevelRecord[]>(normalizedBaseUrl, "/api/stock-levels", undefined, query, authToken),
     getStockMovements: (query?: { search?: string; warehouseId?: string; productId?: string }) =>
@@ -266,17 +286,17 @@ export function createApi(baseUrl: string, authToken?: string | null) {
         body: JSON.stringify(payload),
       }, undefined, authToken),
     salesInvoicePdf: (id: string) =>
-      `${normalizedBaseUrl}/api/sales-invoices/${id}/pdf${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, `/api/sales-invoices/${id}/pdf`, undefined, authToken),
     purchaseInvoicePdf: (id: string) =>
-      `${normalizedBaseUrl}/api/purchase-invoices/${id}/pdf${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, `/api/purchase-invoices/${id}/pdf`, undefined, authToken),
     paymentReceiptPdf: (id: string) =>
-      `${normalizedBaseUrl}/api/payments/${id}/pdf${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, `/api/payments/${id}/pdf`, undefined, authToken),
     salesReportExcel: () =>
-      `${normalizedBaseUrl}/api/reports/sales/export/excel${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, "/api/reports/sales/export/excel", undefined, authToken),
     purchaseReportExcel: () =>
-      `${normalizedBaseUrl}/api/reports/purchases/export/excel${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, "/api/reports/purchases/export/excel", undefined, authToken),
     paymentReportExcel: () =>
-      `${normalizedBaseUrl}/api/reports/payments/export/excel${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, "/api/reports/payments/export/excel", undefined, authToken),
     getBusinessDocuments: (query?: Record<string, string | boolean | undefined>) =>
       request<BusinessDocumentRecord[]>(normalizedBaseUrl, "/api/business-documents", undefined, query, authToken),
     getDeliveryNoteRegistry: (query?: Record<string, string | boolean | undefined>) =>
@@ -311,12 +331,12 @@ export function createApi(baseUrl: string, authToken?: string | null) {
         body: JSON.stringify({ targetType }),
       }, undefined, authToken),
     businessDocumentPdf: (id: string) =>
-      `${normalizedBaseUrl}/api/business-documents/${id}/pdf${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, `/api/business-documents/${id}/pdf`, undefined, authToken),
     getAccountLedger: (query?: Record<string, string | boolean | undefined>) =>
       request<AccountLedgerEntryRecord[]>(normalizedBaseUrl, "/api/account-ledger", undefined, query, authToken),
     exportPdf: () =>
-      `${normalizedBaseUrl}/api/reports/overview/export/pdf${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, "/api/reports/overview/export/pdf", undefined, authToken),
     exportExcel: () =>
-      `${normalizedBaseUrl}/api/reports/overview/export/excel${authToken ? `?authToken=${encodeURIComponent(authToken)}` : ""}`,
+      requestBlob(normalizedBaseUrl, "/api/reports/overview/export/excel", undefined, authToken),
   };
 }

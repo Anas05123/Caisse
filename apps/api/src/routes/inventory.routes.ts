@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { asyncHandler } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/http.js";
+import { requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
 import { inventoryListQuerySchema, productImportSchema, productInputSchema, stockAdjustmentSchema } from "../modules/inventory/inventory.schemas.js";
 import {
   adjustStock,
@@ -19,6 +20,8 @@ export const inventoryRouter = Router();
 
 inventoryRouter.get(
   "/products",
+  requireAuth,
+  requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, inventoryListQuerySchema);
     response.json(await listProducts(query.search));
@@ -27,6 +30,8 @@ inventoryRouter.get(
 
 inventoryRouter.post(
   "/products",
+  requireAuth,
+  requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, productInputSchema);
     response.status(201).json(await createProduct(input));
@@ -35,6 +40,8 @@ inventoryRouter.post(
 
 inventoryRouter.put(
   "/products/:id",
+  requireAuth,
+  requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, productInputSchema);
     response.json(await updateProduct(String(request.params.id), input));
@@ -43,6 +50,8 @@ inventoryRouter.put(
 
 inventoryRouter.post(
   "/products/import",
+  requireAuth,
+  requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, productImportSchema);
     response.status(201).json(await importProducts(input.rows));
@@ -51,6 +60,8 @@ inventoryRouter.post(
 
 inventoryRouter.get(
   "/products/export/csv",
+  requireAuth,
+  requirePermission("products.manage"),
   asyncHandler(async (_request, response) => {
     const csv = await exportProductsCsv();
     response.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -61,6 +72,8 @@ inventoryRouter.get(
 
 inventoryRouter.delete(
   "/products/:id",
+  requireAuth,
+  requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     await deleteProduct(String(request.params.id));
     response.status(204).send();
@@ -69,6 +82,8 @@ inventoryRouter.delete(
 
 inventoryRouter.get(
   "/stock-levels",
+  requireAuth,
+  requirePermission("stock.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, inventoryListQuerySchema);
     response.json(await listStockLevels(query));
@@ -77,6 +92,8 @@ inventoryRouter.get(
 
 inventoryRouter.get(
   "/stock-movements",
+  requireAuth,
+  requirePermission("stock.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, inventoryListQuerySchema);
     response.json(
@@ -91,6 +108,8 @@ inventoryRouter.get(
 
 inventoryRouter.post(
   "/stock-adjustments",
+  requireAuth,
+  requirePermission("stock.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, stockAdjustmentSchema);
     response.status(201).json(await adjustStock(input));

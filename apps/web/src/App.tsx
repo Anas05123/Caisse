@@ -22,22 +22,22 @@ const defaultRuntime = {
 };
 
 const navItems = [
-  { key: "dashboard", label: "Dashboard", icon: "dashboard" },
-  { key: "accounting", label: "Accounting", icon: "accounting" },
+  { key: "dashboard", label: "Tableau de bord", icon: "dashboard" },
+  { key: "accounting", label: "Comptabilite", icon: "accounting" },
   { key: "clients", label: "Clients", icon: "clients" },
-  { key: "suppliers", label: "Suppliers", icon: "suppliers" },
-  { key: "products", label: "Products", icon: "products" },
-  { key: "purchases", label: "Purchases", icon: "purchases" },
-  { key: "sales", label: "Sales", icon: "sales" },
-  { key: "payments", label: "Payments", icon: "payments" },
+  { key: "suppliers", label: "Fournisseurs", icon: "suppliers" },
+  { key: "products", label: "Articles", icon: "products" },
+  { key: "purchases", label: "Achats", icon: "purchases" },
+  { key: "sales", label: "Ventes", icon: "sales" },
+  { key: "payments", label: "Reglements", icon: "payments" },
   { key: "stock", label: "Stock", icon: "stock" },
-  { key: "documents", label: "Documents", icon: "documents" },
-  { key: "reports", label: "Reports", icon: "reports" },
-  { key: "settings", label: "Settings", icon: "settings-nav" },
+  { key: "documents", label: "BL", icon: "documents" },
+  { key: "reports", label: "Rapports", icon: "reports" },
+  { key: "settings", label: "Parametres", icon: "settings-nav" },
   { key: "categories", label: "Categories", icon: "categories" },
-  { key: "warehouses", label: "Warehouses", icon: "warehouses" },
+  { key: "warehouses", label: "Depots", icon: "warehouses" },
   { key: "roles", label: "Roles", icon: "roles" },
-  { key: "users", label: "Users", icon: "users-nav" },
+  { key: "users", label: "Utilisateurs", icon: "users-nav" },
 ];
 
 function createEmptyClientAddress() {
@@ -520,6 +520,90 @@ function formatBusinessDate(value?: string | null) {
   return date.toLocaleDateString("fr-TN");
 }
 
+function documentTypeLabel(type: string) {
+  return documentTypeOptions.find((option) => option.value === type)?.label ?? type;
+}
+
+function statusLabelFr(status: string): string {
+  switch (status) {
+    case "DRAFT":
+      return "Brouillon";
+    case "VALIDATED":
+      return "Validee";
+    case "CANCELLED":
+      return "Annulee";
+    case "PAID":
+      return "Payee";
+    case "PARTIALLY_PAID":
+      return "Partielle";
+    case "OPEN":
+      return "En attente";
+    case "SHIPPED":
+      return "Expediee";
+    case "CLOSED":
+      return "Cloturee";
+    default:
+      return status;
+  }
+}
+
+function metricIconFor(key: string): string {
+  switch (key) {
+    case "articles":
+    case "products":
+      return "products";
+    case "clients":
+      return "clients";
+    case "fournisseurs":
+    case "suppliers":
+      return "suppliers";
+    case "stock_faible":
+    case "low_stock":
+    case "stock":
+      return "package";
+    case "bl_en_attente":
+    case "pending_deliveries":
+    case "pendingDelivery":
+      return "documents";
+    case "documents_a_traiter":
+    case "documents_to_process":
+    case "documentsToProcess":
+      return "history";
+    default:
+      return "dashboard";
+  }
+}
+
+function dashboardMetricValue(metrics: Array<{ key: string; value: string }>, keys: string[], fallback: string | number = 0) {
+  return metrics.find((metric) => keys.includes(metric.key))?.value ?? fallback;
+}
+
+const dashboardOperationalMetricKeys = new Set([
+  "articles",
+  "products",
+  "clients",
+  "fournisseurs",
+  "suppliers",
+  "stock_faible",
+  "low_stock",
+  "lowStock",
+  "bl_en_attente",
+  "pending_deliveries",
+  "pendingDelivery",
+  "documents_a_traiter",
+  "documents_to_process",
+  "documentsToProcess",
+]);
+
+const caisseQuickActions: Array<{ key: string; section: Section; title: string; icon: string }> = [
+  { key: "new-article", section: "products", title: "Nouvel article", icon: "products" },
+  { key: "new-client", section: "clients", title: "Nouveau client", icon: "clients" },
+  { key: "new-supplier", section: "suppliers", title: "Nouveau fournisseur", icon: "suppliers" },
+  { key: "new-bl", section: "documents", title: "Nouveau BL", icon: "documents" },
+  { key: "stock-entry", section: "stock", title: "Entree de stock", icon: "package" },
+  { key: "inventory", section: "stock", title: "Inventaire", icon: "stock" },
+];
+
 function Icon(props: { name: string }) {
   const common = {
     fill: "none",
@@ -616,6 +700,12 @@ function Icon(props: { name: string }) {
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M12 3 4 7v5c0 5 3.4 7.7 8 9 4.6-1.3 8-4 8-9V7l-8-4Z" /><path {...common} d="m9.5 12 1.7 1.7 3.3-3.4" /></svg>;
     case "users-nav":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="9" cy="8" r="3" /><path {...common} d="M3 19a6 6 0 0 1 12 0" /><path {...common} d="M17 8h4M19 6v4" /></svg>;
+    case "notifications":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path {...common} d="M10 21h4" /></svg>;
+    case "chevron-left":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m15 18-6-6 6-6" /></svg>;
+    case "chevron-right":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m9 6 6 6-6 6" /></svg>;
     default:
       return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="12" cy="12" r="8" /></svg>;
   }
@@ -718,8 +808,11 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [serverUrl, setServerUrl] = useState(defaultApiBaseUrl);
+  const [now, setNow] = useState(() => new Date());
   const [route, setRoute] = useState<DashboardRoute>(initialRoute);
   const [search, setSearch] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [registryPages, setRegistryPages] = useState<Record<string, number>>({});
   const [loginEmail, setLoginEmail] = useState("admin@grossiste.local");
   const [loginPassword, setLoginPassword] = useState("55");
 
@@ -775,6 +868,7 @@ function App() {
   const [roleForm, setRoleForm] = useState(emptyRole);
   const [userForm, setUserForm] = useState(emptyUser);
   const [productForm, setProductForm] = useState(emptyProduct);
+  const [productFormErrors, setProductFormErrors] = useState<Partial<Record<keyof typeof emptyProduct, string>>>({});
   const [adjustmentForm, setAdjustmentForm] = useState(emptyAdjustment);
   const [purchaseForm, setPurchaseForm] = useState(createPurchaseForm);
   const [salesForm, setSalesForm] = useState(createSalesForm);
@@ -1006,6 +1100,11 @@ function App() {
       window.removeEventListener("mousemove", handlePointerMove);
       window.removeEventListener("mouseup", handlePointerUp);
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -2534,6 +2633,81 @@ function App() {
     closeStandaloneOrNavigate({ section: "suppliers", view: "overview", entityId: null, documentType: null });
   }
 
+  function validateProductForm() {
+    const errors: Partial<Record<keyof typeof productForm, string>> = {};
+    const code = productForm.code.trim();
+    const name = productForm.name.trim();
+
+    if (!code) {
+      errors.code = "Le code article est obligatoire.";
+    } else if (code.length > 32) {
+      errors.code = "Le code article ne peut pas depasser 32 caracteres.";
+    }
+
+    if (!name) {
+      errors.name = "La designation est obligatoire.";
+    } else if (name.length < 2) {
+      errors.name = "La designation est trop courte.";
+    }
+
+    if (!productForm.categoryId) {
+      errors.categoryId = "Veuillez choisir une categorie.";
+    }
+
+    const purchasePrice = Number(productForm.purchasePrice);
+    const wholesalePrice = Number(productForm.wholesalePrice);
+    const retailPrice = Number(productForm.retailPrice);
+    const reorderPoint = Number(productForm.reorderPoint);
+    const taxRate = Number(productForm.taxRate);
+
+    if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
+      errors.purchasePrice = "Le prix d'achat doit etre positif.";
+    }
+    if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) {
+      errors.wholesalePrice = "Le prix de vente doit etre positif.";
+    }
+    if (!Number.isFinite(retailPrice) || retailPrice < 0) {
+      errors.retailPrice = "Le prix detail doit etre positif.";
+    }
+    if (!Number.isFinite(reorderPoint) || reorderPoint < 0) {
+      errors.reorderPoint = "Le stock minimum doit etre positif.";
+    }
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      errors.taxRate = "La TVA doit etre comprise entre 0 et 100.";
+    }
+
+    if (Number.isFinite(wholesalePrice) && Number.isFinite(purchasePrice) && wholesalePrice > 0 && purchasePrice > wholesalePrice) {
+      errors.wholesalePrice = "Le prix de vente est inferieur au prix d'achat.";
+    }
+
+    return errors;
+  }
+
+  async function persistProductForm() {
+    const fieldErrors = validateProductForm();
+    setProductFormErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) {
+      setError("Veuillez corriger les champs surlignes avant d'enregistrer.");
+      return;
+    }
+
+    const payload = {
+      ...productForm,
+      code: productForm.code.trim(),
+      name: productForm.name.trim(),
+      barcode: productForm.barcode.trim() || null,
+      description: productForm.description.trim() || null,
+      packagingFormat: productForm.packagingFormat.trim() || null,
+      purchasePrice: Number(productForm.purchasePrice),
+      wholesalePrice: Number(productForm.wholesalePrice),
+      retailPrice: Number(productForm.retailPrice),
+      reorderPoint: Number(productForm.reorderPoint),
+      taxRate: Number(productForm.taxRate),
+    };
+    editingProductId ? await api.updateProduct(editingProductId, payload) : await api.createProduct(payload);
+    closeProductEditor();
+  }
+
   function openProductEditor(product?: ProductRecord) {
     if (window.desktopBridge && runtime.isDesktop) {
       void window.desktopBridge.openSectionWindow("products", {
@@ -2547,10 +2721,12 @@ function App() {
     if (product) {
       setEditingProductId(product.id);
       setProductForm(mapProductToForm(product));
+      setProductFormErrors({});
       navigateRoute({ section: "products", view: "edit", entityId: product.id, documentType: null });
     } else {
       setEditingProductId(null);
       setProductForm(emptyProduct);
+      setProductFormErrors({});
       navigateRoute({ section: "products", view: "new", entityId: null, documentType: null });
     }
   }
@@ -2572,6 +2748,7 @@ function App() {
     setEditingProductId(product.id);
     setProductTab("tarifs");
     setProductForm(mapProductToForm(product));
+    setProductFormErrors({});
     navigateRoute({ section: "products", view: "view", entityId: product.id, documentType: null });
   }
 
@@ -2579,6 +2756,7 @@ function App() {
     setEditingProductId(null);
     setProductTab("tarifs");
     setProductForm(emptyProduct);
+    setProductFormErrors({});
     closeStandaloneOrNavigate({ section: "products", view: "overview", entityId: null, documentType: null });
   }
 
@@ -3098,19 +3276,36 @@ function App() {
     }
   }
 
-  const filteredRoles = roles.filter((item) => `${item.code} ${item.name} ${item.description ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredUsers = users.filter((item) => `${item.fullName} ${item.email} ${item.roleName}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredClients = clients.filter((item) => `${item.code} ${item.companyName} ${item.city ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredSuppliers = suppliers.filter((item) => `${item.code} ${item.companyName} ${item.city ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredPurchaseInvoices = purchaseInvoices.filter((item) => `${item.invoiceNumber} ${item.supplierName} ${item.warehouseName}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredSalesInvoices = salesInvoices.filter((item) => `${item.invoiceNumber} ${item.clientName} ${item.warehouseName}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredPayments = payments.filter((item) => `${item.paymentNumber} ${item.clientName ?? ""} ${item.supplierName ?? ""} ${item.paymentMethodName}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredBusinessDocuments = businessDocuments.filter((item) => `${item.documentNumber} ${item.type} ${item.clientName ?? ""} ${item.supplierName ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredCategories = categories.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredWarehouses = warehouses.filter((item) => `${item.code} ${item.name} ${item.location ?? ""}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredProducts = products.filter((item) => `${item.code} ${item.name} ${item.categoryName}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredLevels = stockLevels.filter((item) => `${item.productCode} ${item.productName} ${item.warehouseName}`.toLowerCase().includes(search.toLowerCase()));
-  const filteredMovements = stockMovements.filter((item) => `${item.productName} ${item.warehouseName} ${item.type}`.toLowerCase().includes(search.toLowerCase()));
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredRoles = useMemo(() => roles.filter((item) => `${item.code} ${item.name} ${item.description ?? ""}`.toLowerCase().includes(normalizedSearch)), [roles, normalizedSearch]);
+  const filteredUsers = useMemo(() => users.filter((item) => `${item.fullName} ${item.email} ${item.roleName}`.toLowerCase().includes(normalizedSearch)), [users, normalizedSearch]);
+  const filteredClients = useMemo(() => clients.filter((item) => `${item.code} ${item.companyName} ${item.city ?? ""}`.toLowerCase().includes(normalizedSearch)), [clients, normalizedSearch]);
+  const filteredSuppliers = useMemo(() => suppliers.filter((item) => `${item.code} ${item.companyName} ${item.city ?? ""}`.toLowerCase().includes(normalizedSearch)), [suppliers, normalizedSearch]);
+  const filteredPurchaseInvoices = useMemo(() => purchaseInvoices.filter((item) => `${item.invoiceNumber} ${item.supplierName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [purchaseInvoices, normalizedSearch]);
+  const filteredSalesInvoices = useMemo(() => salesInvoices.filter((item) => `${item.invoiceNumber} ${item.clientName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [salesInvoices, normalizedSearch]);
+  const filteredPayments = useMemo(() => payments.filter((item) => `${item.paymentNumber} ${item.clientName ?? ""} ${item.supplierName ?? ""} ${item.paymentMethodName}`.toLowerCase().includes(normalizedSearch)), [payments, normalizedSearch]);
+  const filteredBusinessDocuments = useMemo(() => businessDocuments.filter((item) => `${item.documentNumber} ${item.type} ${item.clientName ?? ""} ${item.supplierName ?? ""}`.toLowerCase().includes(normalizedSearch)), [businessDocuments, normalizedSearch]);
+  const filteredCategories = useMemo(() => categories.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(normalizedSearch)), [categories, normalizedSearch]);
+  const filteredWarehouses = useMemo(() => warehouses.filter((item) => `${item.code} ${item.name} ${item.location ?? ""}`.toLowerCase().includes(normalizedSearch)), [warehouses, normalizedSearch]);
+  const filteredProducts = useMemo(() => products.filter((item) => `${item.code} ${item.name} ${item.categoryName} ${item.barcode ?? ""}`.toLowerCase().includes(normalizedSearch)), [products, normalizedSearch]);
+  const filteredLevels = useMemo(() => stockLevels.filter((item) => `${item.productCode} ${item.productName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [stockLevels, normalizedSearch]);
+  const filteredMovements = useMemo(() => stockMovements.filter((item) => `${item.productName} ${item.warehouseName} ${item.type}`.toLowerCase().includes(normalizedSearch)), [stockMovements, normalizedSearch]);
+  const registryPageSize = 50;
+  const getRegistryPage = (key: string, total: number, size = registryPageSize) => {
+    const pageCount = Math.max(1, Math.ceil(total / size));
+    const page = Math.min(Math.max(registryPages[key] ?? 1, 1), pageCount);
+    return { page, pageCount, start: (page - 1) * size, end: page * size, size };
+  };
+  const clientPage = getRegistryPage("clients", filteredClients.length);
+  const supplierPage = getRegistryPage("suppliers", filteredSuppliers.length);
+  const productPage = getRegistryPage("products", filteredProducts.length, 60);
+  const categoryPage = getRegistryPage("categories", filteredCategories.length);
+  const warehousePage = getRegistryPage("warehouses", filteredWarehouses.length);
+  const pagedClients = filteredClients.slice(clientPage.start, clientPage.end);
+  const pagedSuppliers = filteredSuppliers.slice(supplierPage.start, supplierPage.end);
+  const pagedProducts = filteredProducts.slice(productPage.start, productPage.end);
+  const pagedCategories = filteredCategories.slice(categoryPage.start, categoryPage.end);
+  const pagedWarehouses = filteredWarehouses.slice(warehousePage.start, warehousePage.end);
   const selectedProductForContext = productContextMenu ? products.find((item) => item.id === productContextMenu.productId) ?? null : null;
   const selectedClientForContext = clientContextMenu ? clients.find((item) => item.id === clientContextMenu.clientId) ?? null : null;
   const selectedSupplierForContext = supplierContextMenu ? suppliers.find((item) => item.id === supplierContextMenu.supplierId) ?? null : null;
@@ -3894,11 +4089,41 @@ function App() {
     }
   }
 
+  function renderRegistryPagination(key: string, total: number, pageInfo: { page: number; pageCount: number; size: number }) {
+    if (total <= pageInfo.size) {
+      return null;
+    }
+
+    const first = (pageInfo.page - 1) * pageInfo.size + 1;
+    const last = Math.min(pageInfo.page * pageInfo.size, total);
+    const setPage = (page: number) => setRegistryPages((current) => ({
+      ...current,
+      [key]: Math.min(Math.max(page, 1), pageInfo.pageCount),
+    }));
+
+    return (
+      <div className="registry-pagination">
+        <span>Affichage {first}-{last} sur {total}</span>
+        <div className="registry-pagination-actions">
+          <button type="button" disabled={pageInfo.page <= 1} onClick={() => setPage(1)}>Debut</button>
+          <button type="button" disabled={pageInfo.page <= 1} onClick={() => setPage(pageInfo.page - 1)}>Precedent</button>
+          <strong>Page {pageInfo.page} / {pageInfo.pageCount}</strong>
+          <button type="button" disabled={pageInfo.page >= pageInfo.pageCount} onClick={() => setPage(pageInfo.page + 1)}>Suivant</button>
+          <button type="button" disabled={pageInfo.page >= pageInfo.pageCount} onClick={() => setPage(pageInfo.pageCount)}>Fin</button>
+        </div>
+      </div>
+    );
+  }
+
   useEffect(() => {
     if (active === "documents" && currentDocumentClient) {
       setDocumentClientCode(currentDocumentClient.code);
     }
   }, [active, currentDocumentClient]);
+
+  useEffect(() => {
+    setRegistryPages((current) => ({ ...current, [active]: 1 }));
+  }, [active, normalizedSearch]);
 
   if (loading) {
     return <main className="shell"><section className="hero"><h1>Loading production workspace</h1></section></main>;
@@ -3970,13 +4195,26 @@ function App() {
     );
   }
 
+  const userInitials = session.user.fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "AD";
+
   return (
-    <main className={isStandaloneFeatureWindow ? "app-shell standalone-app-shell" : "app-shell"}>
+    <main className={[
+      isStandaloneFeatureWindow ? "app-shell standalone-app-shell" : "app-shell",
+      sidebarCollapsed && !isStandaloneFeatureWindow ? "sidebar-is-collapsed" : "",
+    ].filter(Boolean).join(" ")}>
       {!isStandaloneFeatureWindow ? (
-        <aside className="sidebar">
-          <div>
-            <div className="brand-badge">GP</div>
-            <p className="eyebrow sidebar-eyebrow">Grossiste ERP</p>
+        <aside className={sidebarCollapsed ? "sidebar sidebar-collapsed" : "sidebar"}>
+          <div className="sidebar-brand-lockup">
+            <div className="brand-badge"><Icon name="products" /></div>
+            <div className="sidebar-brand-copy">
+              <strong>Commercial ERP</strong>
+              <span>Grossiste Papeterie Tunisie</span>
+            </div>
           </div>
 
           <div className="sidebar-user">
@@ -3992,7 +4230,7 @@ function App() {
                 type="button"
                 className={item.key === active ? "nav-item active" : "nav-item"}
                 title={item.label}
-                onClick={() => openSection(item.key)}
+                onClick={() => item.key === "dashboard" ? openSection(item.key) : openStandaloneSectionWindow(item.key)}
               >
                 <span className="icon-glyph"><Icon name={item.icon} /></span>
                 <span className="icon-text">{item.label}</span>
@@ -4003,6 +4241,10 @@ function App() {
           <div className="sidebar-footer">
             <span>{runtime.isDesktop ? "Desktop app" : "Browser mode"}</span>
             <span>{runtime.apiBaseUrl}</span>
+            <button className="button secondary sidebar-button sidebar-collapse-button" type="button" onClick={() => setSidebarCollapsed((current) => !current)}>
+              <Icon name={sidebarCollapsed ? "chevron-right" : "chevron-left"} />
+              <span>{sidebarCollapsed ? "Ouvrir" : "Reduire"}</span>
+            </button>
             <button className="button secondary sidebar-button" type="button" onClick={() => void handleLogout()}>
               Sign Out
             </button>
@@ -4013,16 +4255,33 @@ function App() {
       <section className="workspace">
         {!isStandaloneFeatureWindow ? (
           <header className="workspace-header">
-            <div>
-              <p className="eyebrow">Connected Server</p>
-              <h1>{companyProfile?.tradeName || "Commercial"}</h1>
-              <p className="lead">{companyProfile?.companyName ?? "Wholesale business workspace"}{companyProfile?.city ? `  |  ${companyProfile.city}` : ""}{fiscalSettings ? `  |  ${fiscalSettings.currencyCode}` : ""}</p>
+            <div className="workspace-title-block">
+              <p className="eyebrow">Commercial ERP</p>
+              <h1>Commercial ERP</h1>
+              <p className="lead">Grossiste Papeterie Tunisie</p>
             </div>
-            <div className="workspace-actions">
-              <input className="server-input compact" value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} />
-              <button className="button secondary" type="button" onClick={saveServer}>Update Server</button>
-              <a className="button primary" href={api.exportPdf()} target="_blank" rel="noreferrer">PDF</a>
-              <a className="button secondary" href={api.exportExcel()}>Excel</a>
+            <label className="workspace-global-search">
+              <Icon name="search" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher clients, articles, documents..." />
+              <kbd>Ctrl + K</kbd>
+            </label>
+            <div className="workspace-status-cluster">
+              <div className="workspace-clock">
+                <strong>{now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</strong>
+                <span>{now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+              </div>
+              <button className="topbar-icon-button" type="button" title="Notifications">
+                <Icon name="notifications" />
+                <span className="notification-dot">!</span>
+              </button>
+              <div className="user-pill">
+                <span className="user-avatar">{userInitials}</span>
+                <div>
+                  <strong>{session.user.fullName}</strong>
+                  <span>{session.user.roleName}</span>
+                </div>
+                <Icon name="chevron-right" />
+              </div>
             </div>
           </header>
         ) : null}
@@ -4032,7 +4291,7 @@ function App() {
 
         <section className="window-stage">
           <article className={isStandaloneFeatureWindow ? "window-shell standalone-window-shell" : "window-shell"}>
-            {!isStandaloneFeatureWindow ? (
+            {!isStandaloneFeatureWindow && active !== "dashboard" ? (
               <header className="window-bar">
                 <div className="window-controls">
                   <span />
@@ -4049,128 +4308,210 @@ function App() {
             <div className="window-body">
               {active === "dashboard" ? (
                 <>
-                  <section className="erp-home">
-                    <div className="erp-console">
-                      <article className="console-card accent">
-                        <p className="eyebrow">Connecte en tant que</p>
-                        <h3>{session.user.fullName}</h3>
-                        <p className="console-line">{session.user.roleName}</p>
-                        <p className="console-line">{companyProfile?.companyName ?? "Dossier principal"}</p>
-                        <p className="console-line">{companyProfile?.city ?? "Tunisie"}</p>
-                      </article>
-                      <article className="console-card accent">
-                        <p className="eyebrow">Fiscalite Tunisie</p>
-                        <h3>{fiscalSettings?.currencyCode ?? "TND"}</h3>
-                        <p className="console-line">TVA: {fiscalSettings ? `${fiscalSettings.defaultVatRate}% / ${fiscalSettings.reducedVatRate}% / ${fiscalSettings.superReducedVatRate}%` : "19% / 13% / 7%"}</p>
-                        <p className="console-line">Timbre: {fiscalSettings?.stampDutyEnabled ? money(Number(fiscalSettings.stampDutyAmount)) : "desactive"}</p>
-                        <p className="console-line">FODEC: {fiscalSettings?.fodecEnabled ? `${fiscalSettings.fodecRate}%` : "desactive"}</p>
-                      </article>
-                      <article className="console-card dark">
-                        <p className="eyebrow">Encours client</p>
-                        <strong>{money(balanceReport?.receivablesTotal ?? 0)}</strong>
-                        <span>{balanceReport?.overdueReceivables ?? 0} factures echees</span>
-                      </article>
-                      <article className="console-card dark">
-                        <p className="eyebrow">Encours fournisseur</p>
-                        <strong>{money(balanceReport?.payablesTotal ?? 0)}</strong>
-                        <span>{balanceReport?.overduePayables ?? 0} factures echees</span>
-                      </article>
-                    </div>
-
-                    <div className="erp-launchpad">
-                      {launcherTiles.map((tile) => (
-                        <button
-                          key={tile.key}
-                          type="button"
-                          className="launch-tile"
-                          onClick={() => openSection(tile.key)}
-                        >
-                          <span className="launch-icon"><Icon name={navItems.find((item) => item.key === tile.key)?.icon ?? "dashboard"} /></span>
-                          <strong>{tile.title}</strong>
-                          <span>{tile.subtitle}</span>
+                  <section className="caisse-dashboard">
+                    <header className="caisse-page-head">
+                      <div>
+                        <h2>Tableau de bord</h2>
+                        <p>Vue d'ensemble de l'activite</p>
+                      </div>
+                      <div className="caisse-page-head-actions">
+                        <span className="caisse-date-pill" aria-label="Date du jour">
+                          <span className="caisse-date-pill-icon" aria-hidden="true">
+                            <Icon name="history" />
+                          </span>
+                          {now.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" })}
+                        </span>
+                        <button className="button ghost compact-button" type="button" title="Personnaliser le tableau de bord">
+                          <Icon name="settings-nav" />
+                          Personnaliser
                         </button>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className="content-grid">
-                    <article className="panel">
-                      <div className="panel-heading">
-                        <div><p className="eyebrow">KPI Commercial</p><h3>Situation du jour</h3></div>
                       </div>
-                      <div className="mini-metric-grid">
-                        {dashboard.metrics.map((metric) => (
-                          <article className="mini-metric-card" key={metric.key}>
-                            <span className={`trend ${metric.trend}`}>{metric.trend}</span>
-                            <strong>{metric.value}</strong>
-                            <h4>{metric.label}</h4>
-                            <p>{metric.detail}</p>
+                    </header>
+
+                    <section className="caisse-metric-grid" aria-label="Indicateurs operationnels">
+                      {dashboard.metrics.filter((metric) => dashboardOperationalMetricKeys.has(metric.key)).map((metric) => {
+                        const metricIcon = metricIconFor(metric.key);
+                        const isAlert = metric.trend === "down";
+                        return (
+                          <article className={"caisse-metric-card" + (isAlert ? " is-alert" : "")} key={metric.key}>
+                            <span className={"caisse-metric-icon" + (isAlert ? " is-alert" : "")} aria-hidden="true">
+                              <Icon name={metricIcon} />
+                            </span>
+                            <div className="caisse-metric-meta">
+                              <p className="caisse-metric-label">{metric.label}</p>
+                              <strong>{metric.value}</strong>
+                            </div>
                           </article>
+                        );
+                      })}
+                    </section>
+
+                    <section className="caisse-panel" aria-label="Actions rapides">
+                      <div className="caisse-panel-head">
+                        <h3>Actions rapides</h3>
+                      </div>
+                      <div className="caisse-quick-grid">
+                        {caisseQuickActions.map((action) => (
+                          <button
+                            key={action.key}
+                            type="button"
+                            className="caisse-quick-tile"
+                            title={action.title}
+                            onClick={() => openStandaloneSectionWindow(action.section)}
+                          >
+                            <span className="caisse-quick-icon" aria-hidden="true">
+                              <Icon name={action.icon} />
+                            </span>
+                            <span className="caisse-quick-label">{action.title}</span>
+                          </button>
                         ))}
                       </div>
-                    </article>
+                    </section>
 
-                    <article className="panel">
-                      <p className="eyebrow">Alerte Stock</p>
-                      <h3>Reapprovisionnement prioritaire</h3>
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr><th>Article</th><th>Depot</th><th>Stock</th><th>Mini</th></tr>
-                          </thead>
-                          <tbody>
-                            {dashboard.lowStock.map((item) => (
-                              <tr key={item.id}>
-                                <td>{item.productName}</td>
-                                <td>{item.warehouseName}</td>
-                                <td>{item.quantity}</td>
-                                <td>{item.reorderPoint}</td>
+                    <div className="caisse-dual-grid">
+                      <section className="caisse-panel">
+                        <div className="caisse-panel-head">
+                          <div className="caisse-panel-title">
+                            <span className="caisse-panel-title-icon is-alert" aria-hidden="true">
+                              <Icon name="package" />
+                            </span>
+                            <h3>Stock faible</h3>
+                          </div>
+                          <button className="button ghost compact-button" type="button" onClick={() => openStandaloneSectionWindow("stock")}>Voir tout</button>
+                        </div>
+                        <div className="table-wrap">
+                          <table className="caisse-table">
+                            <thead>
+                              <tr>
+                                <th>Code</th>
+                                <th>Designation</th>
+                                <th>Stock actuel</th>
+                                <th>Seuil min.</th>
+                                <th>Statut</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody>
+                              {dashboard.lowStock.length ? dashboard.lowStock.slice(0, 5).map((item) => {
+                                const qty = Number(item.quantity ?? 0);
+                                const min = Number(item.reorderPoint ?? 0);
+                                const ratio = min > 0 ? qty / min : 1;
+                                const statusLabel = ratio <= 0.5 ? "Critique" : "Faible";
+                                return (
+                                  <tr key={item.id}>
+                                    <td className="caisse-code">{item.productCode ?? "-"}</td>
+                                    <td>{item.productName}</td>
+                                    <td className="caisse-num">{item.quantity}</td>
+                                    <td className="caisse-num">{item.reorderPoint}</td>
+                                    <td><span className={"status-chip soft " + (ratio <= 0.5 ? "cancelled" : "draft")}>{statusLabel}</span></td>
+                                  </tr>
+                                );
+                              }) : (
+                                <tr><td colSpan={5}>Aucun article sous seuil.</td></tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="caisse-panel-foot">
+                          <span>{dashboard.lowStock.length} articles</span>
+                          <button className="caisse-link-button" type="button" onClick={() => openStandaloneSectionWindow("stock")}>
+                            Voir tous les articles a stock faible
+                            <span aria-hidden="true" className="caisse-link-arrow">&rarr;</span>
+                          </button>
+                        </div>
+                      </section>
+
+                      <section className="caisse-panel">
+                        <div className="caisse-panel-head">
+                          <div className="caisse-panel-title">
+                            <span className="caisse-panel-title-icon" aria-hidden="true">
+                              <Icon name="documents" />
+                            </span>
+                            <h3>Documents recents</h3>
+                          </div>
+                          <button className="button ghost compact-button" type="button" onClick={() => openStandaloneSectionWindow("documents")}>Voir tout</button>
+                        </div>
+                        <div className="table-wrap">
+                          <table className="caisse-table">
+                            <thead>
+                              <tr>
+                                <th>Type</th>
+                                <th>Numero</th>
+                                <th>Client</th>
+                                <th>Date</th>
+                                <th>Statut</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {dashboard.recentDocuments.length ? dashboard.recentDocuments.slice(0, 5).map((item) => (
+                                <tr key={item.id}>
+                                  <td><span className="caisse-doc-type" aria-hidden="true"><Icon name="documents" /></span></td>
+                                  <td className="caisse-code">{item.documentNumber}</td>
+                                  <td>{item.partyName ?? item.warehouseName ?? "-"}</td>
+                                  <td>{formatBusinessDate(item.issueDate)}</td>
+                                  <td><span className={`status-chip soft ${item.status.toLowerCase()}`}>{statusLabelFr(item.status)}</span></td>
+                                </tr>
+                              )) : (
+                                <tr><td colSpan={5}>Aucun document recent.</td></tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="caisse-panel-foot">
+                          <span>{dashboard.recentDocuments.length} documents</span>
+                          <button className="caisse-link-button" type="button" onClick={() => openStandaloneSectionWindow("documents")}>
+                            Tous les documents
+                            <span aria-hidden="true" className="caisse-link-arrow">&rarr;</span>
+                          </button>
+                        </div>
+                      </section>
+                    </div>
+
+                    <section className="caisse-panel" aria-label="Documents a traiter">
+                      <div className="caisse-panel-head">
+                        <div className="caisse-panel-title">
+                          <span className="caisse-panel-title-icon" aria-hidden="true">
+                            <Icon name="documents" />
+                          </span>
+                          <h3>Documents a traiter</h3>
+                        </div>
                       </div>
-                    </article>
-                  </section>
-
-                  <section className="content-grid">
-                    <article className="panel">
-                      <p className="eyebrow">Low Stock</p>
-                      <h3>Principaux clients</h3>
-                      <ul className="stack-list">
-                        {dashboard.topClients.map((item) => (
-                          <li key={item.id}>
-                            <div>
-                              <strong>{item.companyName}</strong>
-                              <span>{item.code}</span>
-                            </div>
-                            <div className="right-align">
-                              <strong>{money(item.currentBalance)}</strong>
-                              <span>{item.paymentTerms ?? "-"}</span>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </article>
-
-                    <article className="panel">
-                      <p className="eyebrow">Mouvements recents</p>
-                      <h3>Activite depot</h3>
-                      <ul className="stack-list">
-                        {dashboard.recentMovements.slice(0, 8).map((item) => (
-                          <li key={item.id}>
-                            <div>
-                              <strong>{item.productName}</strong>
-                              <span>{item.warehouseName} - {item.type}</span>
-                            </div>
-                            <div className="right-align">
-                              <strong>{item.quantity}</strong>
-                              <span>{new Date(item.createdAt).toLocaleString("fr-TN")}</span>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </article>
+                      <div className="caisse-status-grid">
+                        <div className="caisse-status-tile">
+                          <span className="caisse-status-tile-icon" aria-hidden="true"><Icon name="documents" /></span>
+                          <div>
+                            <p>BL a expedier</p>
+                            <strong>{dashboardMetricValue(dashboard.metrics, ["pendingDelivery", "pending_deliveries", "bl_en_attente"])}</strong>
+                          </div>
+                        </div>
+                        <div className="caisse-status-tile">
+                          <span className="caisse-status-tile-icon" aria-hidden="true"><Icon name="documents" /></span>
+                          <div>
+                            <p>Brouillons</p>
+                            <strong>{dashboard.documentStatusSummary.draft}</strong>
+                          </div>
+                        </div>
+                        <div className="caisse-status-tile">
+                          <span className="caisse-status-tile-icon is-warn" aria-hidden="true"><Icon name="history" /></span>
+                          <div>
+                            <p>A valider</p>
+                            <strong>{dashboard.documentStatusSummary.draft}</strong>
+                          </div>
+                        </div>
+                        <div className="caisse-status-tile">
+                          <span className="caisse-status-tile-icon" aria-hidden="true"><Icon name="history" /></span>
+                          <div>
+                            <p>En attente</p>
+                            <strong>{dashboardMetricValue(dashboard.metrics, ["documentsToProcess", "documents_to_process", "documents_a_traiter"], dashboard.documentStatusSummary.draft)}</strong>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="caisse-panel-foot right">
+                        <button className="caisse-link-button" type="button" onClick={() => openStandaloneSectionWindow("documents")}>
+                          Voir tous les documents a traiter
+                          <span aria-hidden="true" className="caisse-link-arrow">&rarr;</span>
+                        </button>
+                      </div>
+                    </section>
                   </section>
                 </>
               ) : null}
@@ -4453,7 +4794,7 @@ function App() {
                 </section>
               ) : null}
 
-              {active === "clients" && !isStandaloneFeatureWindow ? (
+              {active === "clients" ? (
                 <section className="section-overview">
                   <article className="panel table-panel">
                     <div className="section-toolbar">
@@ -4470,7 +4811,7 @@ function App() {
                       <table>
                         <thead><tr><th>Code</th><th>Nom</th><th>Zone</th><th>Ville</th><th>Solde</th><th>Encours max</th><th>Bloque</th><th>Actions</th></tr></thead>
                         <tbody>
-                          {filteredClients.map((item) => (
+                          {pagedClients.map((item) => (
                             <tr key={item.id} className={clientContextMenu?.clientId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openClientContextMenu(item, event)}>
                               <td>{item.code}</td>
                               <td>{item.companyName}</td>
@@ -4489,11 +4830,12 @@ function App() {
                         </tbody>
                       </table>
                     </div>
+                    {renderRegistryPagination("clients", filteredClients.length, clientPage)}
                   </article>
                 </section>
               ) : null}
 
-              {active === "suppliers" && !isStandaloneFeatureWindow ? (
+              {active === "suppliers" ? (
                 <section className="section-overview">
                   <article className="panel table-panel">
                     <div className="section-toolbar">
@@ -4505,9 +4847,10 @@ function App() {
                     </div>
                     <div className="table-wrap">
                       <table><thead><tr><th>Code</th><th>Company</th><th>City</th><th>Balance</th><th>Terms</th><th>Actions</th></tr></thead><tbody>
-                        {filteredSuppliers.map((item) => <tr key={item.id} className={supplierContextMenu?.supplierId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openSupplierContextMenu(item, event)}><td>{item.code}</td><td>{item.companyName}</td><td>{item.city ?? "-"}</td><td>{money(item.currentBalance)}</td><td>{item.paymentTerms ?? "-"}</td><td className="row-actions"><button type="button" onClick={() => openSupplierDetails(item)}>View</button><button type="button" onClick={() => openSupplierEditor(item)}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteSupplier(item.id), "Supplier deleted")}>Delete</button></td></tr>)}
+                        {pagedSuppliers.map((item) => <tr key={item.id} className={supplierContextMenu?.supplierId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openSupplierContextMenu(item, event)}><td>{item.code}</td><td>{item.companyName}</td><td>{item.city ?? "-"}</td><td>{money(item.currentBalance)}</td><td>{item.paymentTerms ?? "-"}</td><td className="row-actions"><button type="button" onClick={() => openSupplierDetails(item)}>View</button><button type="button" onClick={() => openSupplierEditor(item)}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteSupplier(item.id), "Supplier deleted")}>Delete</button></td></tr>)}
                       </tbody></table>
                     </div>
+                    {renderRegistryPagination("suppliers", filteredSuppliers.length, supplierPage)}
                   </article>
                 </section>
               ) : null}
@@ -7212,7 +7555,8 @@ function App() {
                   </article>
                   <article className="panel table-panel">
                     <div className="panel-heading"><div><p className="eyebrow">Categories</p><h3>Item structure</h3></div><input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" /></div>
-                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Products</th><th>Actions</th></tr></thead><tbody>{filteredCategories.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.productCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingCategoryId(item.id); setCategoryForm({ code: item.code, name: item.name, description: item.description ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteCategory(item.id), "Category deleted")}>Delete</button></td></tr>)}</tbody></table></div>
+                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Products</th><th>Actions</th></tr></thead><tbody>{pagedCategories.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.productCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingCategoryId(item.id); setCategoryForm({ code: item.code, name: item.name, description: item.description ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteCategory(item.id), "Category deleted")}>Delete</button></td></tr>)}</tbody></table></div>
+                    {renderRegistryPagination("categories", filteredCategories.length, categoryPage)}
                   </article>
                 </section>
               ) : null}
@@ -7230,12 +7574,13 @@ function App() {
                   </article>
                   <article className="panel table-panel">
                     <div className="panel-heading"><div><p className="eyebrow">Warehouses</p><h3>Storage locations</h3></div><input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" /></div>
-                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Location</th><th>Items</th><th>Actions</th></tr></thead><tbody>{filteredWarehouses.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.location ?? "-"}</td><td>{item.itemCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingWarehouseId(item.id); setWarehouseForm({ code: item.code, name: item.name, location: item.location ?? "", notes: item.notes ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteWarehouse(item.id), "Warehouse deleted")}>Delete</button></td></tr>)}</tbody></table></div>
+                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Location</th><th>Items</th><th>Actions</th></tr></thead><tbody>{pagedWarehouses.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.location ?? "-"}</td><td>{item.itemCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingWarehouseId(item.id); setWarehouseForm({ code: item.code, name: item.name, location: item.location ?? "", notes: item.notes ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteWarehouse(item.id), "Warehouse deleted")}>Delete</button></td></tr>)}</tbody></table></div>
+                    {renderRegistryPagination("warehouses", filteredWarehouses.length, warehousePage)}
                   </article>
                 </section>
               ) : null}
 
-              {active === "products" && !isStandaloneFeatureWindow ? (
+              {active === "products" ? (
                 <section className="section-overview">
                   <article className="panel table-panel">
                     <div className="section-toolbar">
@@ -7275,7 +7620,7 @@ function App() {
                           </tr>
                         </thead>
                         <tbody>
-                          {filteredProducts.map((item) => (
+                          {pagedProducts.map((item) => (
                             <tr
                               key={item.id}
                               className={productContextMenu?.productId === item.id ? "table-row-active" : ""}
@@ -7311,6 +7656,7 @@ function App() {
                         </tbody>
                       </table>
                     </div>
+                    {renderRegistryPagination("products", filteredProducts.length, productPage)}
                   </article>
                   {productImportOpen ? (
                     <div className="modal-overlay">
@@ -8268,11 +8614,7 @@ function App() {
                           }
                         }}><Icon name="edit" /></button>
                       ) : (
-                        <button className="toolbar-icon" type="button" title="Enregistrer article" onClick={() => void mutate(async () => {
-                          const payload = { ...productForm, purchasePrice: Number(productForm.purchasePrice), wholesalePrice: Number(productForm.wholesalePrice), retailPrice: Number(productForm.retailPrice), reorderPoint: Number(productForm.reorderPoint), taxRate: Number(productForm.taxRate) };
-                          editingProductId ? await api.updateProduct(editingProductId, payload) : await api.createProduct(payload);
-                          closeProductEditor();
-                        }, "Product saved")}><Icon name="save" /></button>
+                        <button className="toolbar-icon" type="button" title="Enregistrer article" onClick={() => void mutate(() => persistProductForm(), "Article enregistre")}><Icon name="save" /></button>
                       )}
                       <div className="record-toolbar-title">{isProductReadOnlyView ? "Consultation article" : "Fiche article"}</div>
                     </div>
@@ -8287,10 +8629,22 @@ function App() {
                       <div className="product-sheet-grid">
                         <div className="product-sheet-main">
                           <div className="product-identity-grid">
-                            <label className="field compact-field"><span>Code</span><input value={productForm.code} onChange={(event) => setProductForm({ ...productForm, code: event.target.value })} /></label>
-                            <label className="field compact-field field-span-2"><span>Designation</span><input value={productForm.name} onChange={(event) => setProductForm({ ...productForm, name: event.target.value })} /></label>
+                            <label className={`field compact-field ${productFormErrors.code ? "has-error" : ""}`}>
+                              <span>Code <em className="required-marker" aria-hidden="true">*</em></span>
+                              <input value={productForm.code} onChange={(event) => { setProductForm({ ...productForm, code: event.target.value }); if (productFormErrors.code) setProductFormErrors({ ...productFormErrors, code: undefined }); }} />
+                              {productFormErrors.code ? <small className="field-error">{productFormErrors.code}</small> : null}
+                            </label>
+                            <label className={`field compact-field field-span-2 ${productFormErrors.name ? "has-error" : ""}`}>
+                              <span>Designation <em className="required-marker" aria-hidden="true">*</em></span>
+                              <input value={productForm.name} onChange={(event) => { setProductForm({ ...productForm, name: event.target.value }); if (productFormErrors.name) setProductFormErrors({ ...productFormErrors, name: undefined }); }} />
+                              {productFormErrors.name ? <small className="field-error">{productFormErrors.name}</small> : null}
+                            </label>
                             <label className="field compact-field"><span>Nature</span><select value="BIEN" onChange={() => undefined}><option value="BIEN">Bien</option><option value="SERVICE">Service</option></select></label>
-                            <label className="field compact-field"><span>G. Famille</span><select value={productForm.categoryId} onChange={(event) => setProductForm({ ...productForm, categoryId: event.target.value })}><option value="">Choisir</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                            <label className={`field compact-field ${productFormErrors.categoryId ? "has-error" : ""}`}>
+                              <span>G. Famille <em className="required-marker" aria-hidden="true">*</em></span>
+                              <select value={productForm.categoryId} onChange={(event) => { setProductForm({ ...productForm, categoryId: event.target.value }); if (productFormErrors.categoryId) setProductFormErrors({ ...productFormErrors, categoryId: undefined }); }}><option value="">Choisir</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+                              {productFormErrors.categoryId ? <small className="field-error">{productFormErrors.categoryId}</small> : null}
+                            </label>
                             <label className="field compact-field"><span>Unite</span><input value={productForm.unitLabel} onChange={(event) => setProductForm({ ...productForm, unitLabel: event.target.value })} /></label>
                             <label className="field compact-field"><span>Conditionnement</span><input value={productForm.packagingFormat} onChange={(event) => setProductForm({ ...productForm, packagingFormat: event.target.value })} /></label>
                             <label className="field compact-field"><span>Code-barres</span><input value={productForm.barcode} onChange={(event) => setProductForm({ ...productForm, barcode: event.target.value })} /></label>
@@ -8332,11 +8686,31 @@ function App() {
                       <div className="product-tarif-layout">
                         <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
                           <div className="product-tarif-grid">
-                            <label className="field compact-field"><span>Prix Achat HT</span><input type="number" value={productForm.purchasePrice} onChange={(event) => setProductForm({ ...productForm, purchasePrice: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Prix Vente HT</span><input type="number" value={productForm.wholesalePrice} onChange={(event) => setProductForm({ ...productForm, wholesalePrice: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Prix Retail</span><input type="number" value={productForm.retailPrice} onChange={(event) => setProductForm({ ...productForm, retailPrice: event.target.value })} /></label>
-                            <label className="field compact-field"><span>TVA Vente</span><input type="number" value={productForm.taxRate} onChange={(event) => setProductForm({ ...productForm, taxRate: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Seuil alerte</span><input type="number" value={productForm.reorderPoint} onChange={(event) => setProductForm({ ...productForm, reorderPoint: event.target.value })} /></label>
+                            <label className={`field compact-field ${productFormErrors.purchasePrice ? "has-error" : ""}`}>
+                              <span>Prix Achat HT <em className="required-marker" aria-hidden="true">*</em></span>
+                              <input type="number" min="0" step="0.001" value={productForm.purchasePrice} onChange={(event) => { setProductForm({ ...productForm, purchasePrice: event.target.value }); if (productFormErrors.purchasePrice) setProductFormErrors({ ...productFormErrors, purchasePrice: undefined }); }} />
+                              {productFormErrors.purchasePrice ? <small className="field-error">{productFormErrors.purchasePrice}</small> : null}
+                            </label>
+                            <label className={`field compact-field ${productFormErrors.wholesalePrice ? "has-error" : ""}`}>
+                              <span>Prix Vente HT <em className="required-marker" aria-hidden="true">*</em></span>
+                              <input type="number" min="0" step="0.001" value={productForm.wholesalePrice} onChange={(event) => { setProductForm({ ...productForm, wholesalePrice: event.target.value }); if (productFormErrors.wholesalePrice) setProductFormErrors({ ...productFormErrors, wholesalePrice: undefined }); }} />
+                              {productFormErrors.wholesalePrice ? <small className="field-error">{productFormErrors.wholesalePrice}</small> : null}
+                            </label>
+                            <label className={`field compact-field ${productFormErrors.retailPrice ? "has-error" : ""}`}>
+                              <span>Prix Retail</span>
+                              <input type="number" min="0" step="0.001" value={productForm.retailPrice} onChange={(event) => { setProductForm({ ...productForm, retailPrice: event.target.value }); if (productFormErrors.retailPrice) setProductFormErrors({ ...productFormErrors, retailPrice: undefined }); }} />
+                              {productFormErrors.retailPrice ? <small className="field-error">{productFormErrors.retailPrice}</small> : null}
+                            </label>
+                            <label className={`field compact-field ${productFormErrors.taxRate ? "has-error" : ""}`}>
+                              <span>TVA Vente (%)</span>
+                              <input type="number" min="0" max="100" step="0.01" value={productForm.taxRate} onChange={(event) => { setProductForm({ ...productForm, taxRate: event.target.value }); if (productFormErrors.taxRate) setProductFormErrors({ ...productFormErrors, taxRate: undefined }); }} />
+                              {productFormErrors.taxRate ? <small className="field-error">{productFormErrors.taxRate}</small> : null}
+                            </label>
+                            <label className={`field compact-field ${productFormErrors.reorderPoint ? "has-error" : ""}`}>
+                              <span>Seuil alerte <em className="required-marker" aria-hidden="true">*</em></span>
+                              <input type="number" min="0" step="1" value={productForm.reorderPoint} onChange={(event) => { setProductForm({ ...productForm, reorderPoint: event.target.value }); if (productFormErrors.reorderPoint) setProductFormErrors({ ...productFormErrors, reorderPoint: undefined }); }} />
+                              {productFormErrors.reorderPoint ? <small className="field-error">{productFormErrors.reorderPoint}</small> : null}
+                            </label>
                             <label className="field compact-field"><span>Marge approx.</span><input readOnly value={Number(productForm.wholesalePrice || 0) > 0 ? `${Math.max((((Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.wholesalePrice || 1), 1)) * 100), 0).toFixed(2)} %` : "0 %"} /></label>
                             <label className="field compact-field"><span>Prix Vente TTC</span><input readOnly value={money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label>
                             <label className="field compact-field"><span>Prix Retail TTC</span><input readOnly value={money(Number(productForm.retailPrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label>
@@ -8383,11 +8757,7 @@ function App() {
                           }
                         }}>Modifier</button>
                       ) : (
-                        <button className="button primary" type="button" onClick={() => void mutate(async () => {
-                          const payload = { ...productForm, purchasePrice: Number(productForm.purchasePrice), wholesalePrice: Number(productForm.wholesalePrice), retailPrice: Number(productForm.retailPrice), reorderPoint: Number(productForm.reorderPoint), taxRate: Number(productForm.taxRate) };
-                          editingProductId ? await api.updateProduct(editingProductId, payload) : await api.createProduct(payload);
-                          closeProductEditor();
-                        }, "Product saved")}>Enregistrer</button>
+                        <button className="button primary" type="button" onClick={() => void mutate(() => persistProductForm(), "Article enregistre")}>Enregistrer</button>
                       )}
                     </div>
                   </div>

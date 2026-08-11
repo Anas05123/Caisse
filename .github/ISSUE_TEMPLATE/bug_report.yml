@@ -1,0 +1,94 @@
+name: Bug Report
+description: Report a reproducible issue in the ERP.
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      description: Which business area is affected?
+      options:
+        - Clients
+        - Suppliers
+        - Products
+        - Delivery Notes (BL)
+        - Sales Invoices
+        - Purchases
+        - Payments / Caisse
+        - Stock / Warehouses
+        - Reports / Print
+        - Login / Permissions
+        - Desktop / Installer
+        - API / Server
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Critical
+        - High
+        - Medium
+        - Low
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Short description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Provide exact steps, sample data, and expected trigger conditions.
+      placeholder: |
+        1. Open ...
+        2. Create / edit ...
+        3. Click ...
+        4. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: impacted_domain
+    attributes:
+      label: Sensitive business impact
+      description: Select all that apply in the summary if multiple are affected.
+      options:
+        - None / UI only
+        - Stock quantities or movements
+        - Financial totals / TVA
+        - Payments / balances / encours
+        - Document lifecycle / validation lock
+        - Security / permissions
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: App version, desktop/web, OS, server URL, single-user or multi-user.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, screenshots, or trace details
+      description: Include error text, screenshots, request payloads, or server logs if available.

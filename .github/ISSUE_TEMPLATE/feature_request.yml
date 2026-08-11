@@ -1,0 +1,75 @@
+name: Feature Request
+description: Request an improvement for the ERP.
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - Clients
+        - Suppliers
+        - Products
+        - Delivery Notes (BL)
+        - Sales Invoices
+        - Purchases
+        - Payments / Caisse
+        - Stock / Warehouses
+        - Reports / Print
+        - Login / Permissions
+        - Desktop / Installer
+        - API / Server
+    validations:
+      required: true
+  - type: textarea
+    id: business_problem
+    attributes:
+      label: Business problem
+      description: What user or operational problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: desired_behavior
+    attributes:
+      label: Desired behavior
+      description: Describe the requested workflow or result.
+    validations:
+      required: true
+  - type: textarea
+    id: affected_workflows
+    attributes:
+      label: Related workflows
+      description: Mention BL, invoices, stock, payments, print, import/export, etc.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - User can ...
+        - System prevents ...
+        - Report shows ...
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Sensitive business impact
+      options:
+        - None / UI only
+        - Stock quantities or movements
+        - Financial totals / TVA
+        - Payments / balances / encours
+        - Document lifecycle / validation lock
+        - Security / permissions
+        - Tunisian fiscal or compliance behavior
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Reference material
+      description: Screenshots, examples from current ERP, accountant notes, or official sources.

@@ -232,7 +232,7 @@ async function main() {
     where: { code: "SUP-001" },
     update: {
       companyName: "Global Paper Import",
-      city: "Sfax",
+      city: "Tunis",
       currentBalance: 0,
       isActive: true,
     },
@@ -241,7 +241,7 @@ async function main() {
       companyName: "Global Paper Import",
       contactPerson: "Farid Hassan",
       phone: "+216 71 500 220",
-      city: "Sfax",
+      city: "Tunis",
       paymentTerms: "45 jours",
       currentBalance: 0,
       isActive: true,
@@ -428,6 +428,188 @@ async function main() {
       clientOrderPrefix: "BCC",
     },
   });
+
+  await createBulkTestData();
+}
+
+async function createBulkTestData() {
+  const clientCount = 5000;
+  const supplierCount = 150;
+  const productCount = 5000;
+
+  const cities = ["Tunis", "Sfax", "Sousse", "Gabes", "Monastir", "Bizerte", "Kairouan", "Nabeul", "Ariana", "Ben Arous", "Medenine", "Mahdia", "Beja", "Gafsa", "Kasserine", "Tozeur", "Kebili", "Zaghouan", "Manouba", "Siliana"];
+  const regions = ["Grand Tunis", "Sahel", "Cap Bon", "Sud", "Centre", "Nord-Ouest", "Sud-Est"];
+  const firstNames = ["Ahmed", "Mohamed", "Youssef", "Anis", "Karim", "Walid", "Sami", "Mehdi", "Nizar", "Firas", "Nadia", "Sarra", "Amira", "Ons", "Meriem", "Ines", "Rania", "Houda", "Salma", "Amina"];
+  const lastNames = ["Ben Salah", "Trabelsi", "Masmoudi", "Ayari", "Jlassi", "Khemiri", "Mabrouk", "Haddad", "Gharbi", "Mejri", "Chebbi", "Bouzid", "Mansouri", "Abassi", "Baccouche", "Saidi", "Miled", "Ferchichi", "Karray", "Zouari"];
+  const companyPrefixes = ["El Amana", "Atlas", "Carthage", "Medina", "Sahel", "Djerba", "Cap Bon", "Ifriqiya", "Olivier", "Saphir", "Jasmin", "Hannibal", "Alyssa", "Kairouan", "Aouda", "Nour", "Megrine", "Ribat", "Oasis", "Bardo"];
+  const companyActivities = ["Papeterie", "Librairie", "Distribution", "Fournitures", "Commerce", "Depot Scolaire", "Bureautique", "Articles Scolaires", "Office Store", "Grossiste"];
+
+  const clients = Array.from({ length: clientCount }, (_, index) => {
+    const idx = index + 1;
+    const prefix = companyPrefixes[index % companyPrefixes.length];
+    const activity = companyActivities[index % companyActivities.length];
+    const city = cities[index % cities.length];
+    const firstName = firstNames[index % firstNames.length];
+    const lastName = lastNames[(index * 3) % lastNames.length];
+    const paymentTerms = idx % 3 === 0 ? "30 jours" : idx % 3 === 1 ? "45 jours" : "60 jours";
+    return {
+      code: `CLT-PERF-${String(idx).padStart(4, "0")}`,
+      companyName: `${prefix} ${activity} ${city} ${idx}`,
+      contactPerson: `${firstName} ${lastName}`,
+      phone: `+216 ${String(20000000 + idx).slice(-8)}`,
+      email: `client.perf${idx}@grossiste.test`,
+      address: `${idx} Rue de la Republique, ${city}`,
+      city,
+      region: regions[index % regions.length],
+      taxRegistration: `${String(1000000 + idx).slice(-7)}/A/M/${String(idx % 999).padStart(3, "0")}`,
+      paymentTerms,
+      creditLimit: Number((1200 + (idx % 80) * 75).toFixed(2)),
+      currentBalance: Number((idx % 6 === 0 ? 0 : 30 + (idx % 140) * 3.25).toFixed(2)),
+      paymentDueDays: idx % 4 === 0 ? 60 : idx % 4 === 1 ? 45 : 30,
+      deliveryDueDays: idx % 3 === 0 ? 2 : 1,
+      priceCategoryLabel: idx % 5 === 0 ? "Revendeur" : "Normal",
+      zoneLabel: regions[index % regions.length],
+      familyLabel: idx % 4 === 0 ? "Librairie" : idx % 4 === 1 ? "Ecole privee" : idx % 4 === 2 ? "Bureau" : "Grossiste",
+      notes: `Client test performance ${idx} - donnees synthetiques tunisiennes`,
+      isActive: idx % 10 !== 0,
+    };
+  });
+
+  const suppliers = Array.from({ length: supplierCount }, (_, index) => {
+    const idx = index + 1;
+    const prefix = companyPrefixes[(index + 4) % companyPrefixes.length];
+    const activity = companyActivities[(index + 5) % companyActivities.length];
+    const city = cities[(index + 5) % cities.length];
+    const firstName = firstNames[(index + 7) % firstNames.length];
+    const lastName = lastNames[(index * 5) % lastNames.length];
+    const paymentTerms = idx % 2 === 0 ? "30 jours" : "45 jours";
+    return {
+      code: `FRS-PERF-${String(idx).padStart(4, "0")}`,
+      companyName: `${prefix} ${activity} Import ${idx}`,
+      contactPerson: `${firstName} ${lastName}`,
+      phone: `+216 ${String(21000000 + idx).slice(-8)}`,
+      email: `fournisseur.perf${idx}@grossiste.test`,
+      address: `${idx} Avenue Habib Bourguiba, ${city}`,
+      city,
+      region: regions[(index + 2) % regions.length],
+      taxRegistration: `${String(2000000 + idx).slice(-7)}/B/M/${String(idx % 999).padStart(3, "0")}`,
+      paymentTerms,
+      currentBalance: Number((idx % 4 === 0 ? 0 : 50 + idx * 0.7).toFixed(2)),
+      notes: `Fournisseur test performance ${idx} - donnees synthetiques tunisiennes`,
+      isActive: idx % 12 !== 0,
+    };
+  });
+
+  await prisma.client.createMany({ data: clients, skipDuplicates: true });
+  await prisma.supplier.createMany({ data: suppliers, skipDuplicates: true });
+
+  const performanceCategories = [
+    { code: "CAHIERS", name: "Cahiers", description: "Cahiers scolaires et registres" },
+    { code: "ECRITURE", name: "Ecriture", description: "Stylos, crayons, marqueurs" },
+    { code: "PAPIER-RAMES", name: "Papier et rames", description: "Papier copie, papier couleur, bristol" },
+    { code: "CLASSEMENT", name: "Classement", description: "Classeurs, chemises, pochettes" },
+    { code: "DESSIN", name: "Dessin", description: "Feutres, gouache, papier dessin" },
+    { code: "COLLAGE", name: "Collage", description: "Colle, scotch, adhesifs" },
+    { code: "BUREAU", name: "Bureau", description: "Agrafeuses, trombones, calculatrices" },
+    { code: "CARTABLES", name: "Cartables", description: "Trousses, sacs, accessoires scolaires" },
+  ];
+
+  for (const category of performanceCategories) {
+    await prisma.category.upsert({
+      where: { code: category.code },
+      update: { name: category.name, description: category.description, isActive: true },
+      create: { ...category, isActive: true },
+    });
+  }
+
+  const categoryRecords = await prisma.category.findMany({
+    where: { code: { in: performanceCategories.map((category) => category.code) } },
+  });
+  const categoryByCode = new Map(categoryRecords.map((category) => [category.code, category.id]));
+
+  const stationeryFamilies = [
+    { category: "CAHIERS", base: "Cahier", variants: ["48 pages", "72 pages", "96 pages", "120 pages", "192 pages", "Travaux pratiques"], units: ["pcs", "paquet"], packaging: ["carton", "pack"], tax: 19 },
+    { category: "ECRITURE", base: "Stylo", variants: ["bleu", "noir", "rouge", "vert", "gel", "bille", "effacable"], units: ["boite", "pcs"], packaging: ["carton", "boite"], tax: 19 },
+    { category: "ECRITURE", base: "Crayon", variants: ["HB", "2B", "couleur", "graphite", "mine 0.5", "mine 0.7"], units: ["boite", "pcs"], packaging: ["boite", "carton"], tax: 19 },
+    { category: "PAPIER-RAMES", base: "Rame papier", variants: ["A4 80g", "A4 70g", "A3 80g", "couleur pastel", "bristol blanc", "bristol couleur"], units: ["rame", "paquet"], packaging: ["carton", "pack"], tax: 19 },
+    { category: "CLASSEMENT", base: "Classeur", variants: ["dos 4cm", "dos 8cm", "levier", "souple", "rigide", "archive"], units: ["pcs", "carton"], packaging: ["carton", "pack"], tax: 19 },
+    { category: "CLASSEMENT", base: "Chemise", variants: ["cartonnee", "plastique", "a elastique", "a rabat", "sous-chemise", "pochette perforee"], units: ["paquet", "pcs"], packaging: ["pack", "carton"], tax: 19 },
+    { category: "DESSIN", base: "Feutre", variants: ["12 couleurs", "18 couleurs", "24 couleurs", "permanent", "tableau blanc", "surligneur"], units: ["boite", "pcs"], packaging: ["boite", "carton"], tax: 19 },
+    { category: "DESSIN", base: "Peinture", variants: ["gouache 6 couleurs", "gouache 12 couleurs", "aquarelle", "pinceaux", "palette", "papier dessin"], units: ["boite", "pcs"], packaging: ["boite", "carton"], tax: 19 },
+    { category: "COLLAGE", base: "Colle", variants: ["stick 8g", "stick 21g", "liquide", "blanche", "scotch transparent", "ruban double face"], units: ["pcs", "boite"], packaging: ["boite", "carton"], tax: 19 },
+    { category: "BUREAU", base: "Accessoire bureau", variants: ["agrafeuse", "perforateur", "trombones", "punaises", "calculatrice", "ciseaux", "taille-crayon", "gomme"], units: ["pcs", "boite"], packaging: ["boite", "carton"], tax: 19 },
+    { category: "CARTABLES", base: "Accessoire scolaire", variants: ["trousse", "ardoise", "regle 30cm", "equerre", "compas", "rapporteur", "cartable"], units: ["pcs", "carton"], packaging: ["carton", "pack"], tax: 19 },
+  ];
+  const brands = ["Maped", "Bic", "Pilot", "Stabilo", "Staedtler", "Faber-Castell", "Oxford", "Clairefontaine", "Double A", "Keyroad", "Rotring", "UHU", "Tesa", "Deli", "Milan", "M&G", "Scribe", "Techno", "Campus", "Tunis Pap"];
+  const colors = ["bleu", "noir", "rouge", "vert", "jaune", "orange", "rose", "violet", "blanc", "gris"];
+
+  const products = Array.from({ length: productCount }, (_, index) => {
+    const idx = index + 1;
+    const family = stationeryFamilies[index % stationeryFamilies.length];
+    const variant = family.variants[Math.floor(index / stationeryFamilies.length) % family.variants.length];
+    const brand = brands[(index * 7) % brands.length];
+    const color = colors[(index * 11) % colors.length];
+    const categoryId = categoryByCode.get(family.category) ?? categoryRecords[0]?.id;
+    const purchasePrice = Number((0.18 + (idx % 90) * 0.145).toFixed(2));
+    const wholesalePrice = Number((purchasePrice * (1.18 + (idx % 11) / 100)).toFixed(2));
+    const retailPrice = Number((wholesalePrice * 1.16).toFixed(2));
+
+    return {
+      code: `ART-PERF-${String(idx).padStart(5, "0")}`,
+      barcode: `619${String(100000000 + idx).padStart(9, "0")}`,
+      name: `${family.base} ${variant} ${brand} ${color}`.replace(/\s+/g, " "),
+      description: `Article papeterie test performance ${idx}: ${family.base} ${variant}, usage grossiste Tunisie`,
+      categoryId,
+      unitLabel: family.units[index % family.units.length],
+      packagingFormat: family.packaging[index % family.packaging.length],
+      purchasePrice,
+      wholesalePrice,
+      retailPrice,
+      reorderPoint: Number((20 + (idx % 180)).toFixed(3)),
+      taxRate: family.tax,
+      isActive: idx % 25 !== 0,
+    };
+  }).filter((product) => Boolean(product.categoryId));
+
+  await prisma.product.createMany({ data: products, skipDuplicates: true });
+
+  const warehouses = await prisma.warehouse.findMany({
+    where: { code: { in: ["MAIN", "SHOWROOM"] } },
+  });
+  const seededProducts = await prisma.product.findMany({
+    where: { code: { startsWith: "ART-PERF-" } },
+    select: { id: true, code: true },
+  });
+  const mainWarehouse = warehouses.find((warehouse) => warehouse.code === "MAIN") ?? warehouses[0];
+  const showroomWarehouse = warehouses.find((warehouse) => warehouse.code === "SHOWROOM") ?? mainWarehouse;
+
+  if (mainWarehouse) {
+    await prisma.stockLevel.createMany({
+      data: seededProducts.flatMap((product, index) => {
+        const mainQty = 50 + (index % 600);
+        const showroomQty = index % 3 === 0 ? 12 + (index % 140) : 0;
+        return [
+          {
+            productId: product.id,
+            warehouseId: mainWarehouse.id,
+            quantity: mainQty,
+            reservedQuantity: 0,
+          },
+          ...(showroomWarehouse && showroomWarehouse.id !== mainWarehouse.id
+            ? [{
+                productId: product.id,
+                warehouseId: showroomWarehouse.id,
+                quantity: showroomQty,
+                reservedQuantity: 0,
+              }]
+            : []),
+        ];
+      }),
+      skipDuplicates: true,
+    });
+  }
+
+  console.log(`Bulk test seed prepared ${clients.length} clients, ${suppliers.length} suppliers, and ${products.length} stationery products.`);
 }
 
 main()

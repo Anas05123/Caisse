@@ -41,6 +41,22 @@ export interface DashboardMetric {
   trend: StatusTrend;
 }
 
+export interface DashboardRecentDocument {
+  id: string;
+  documentNumber: string;
+  type: BusinessDocumentType;
+  status: BusinessDocumentStatus;
+  issueDate: string;
+  partyName: string | null;
+  warehouseName: string | null;
+}
+
+export interface DashboardDocumentStatusSummary {
+  draft: number;
+  validated: number;
+  cancelled: number;
+}
+
 export interface RoleRecord {
   id: string;
   code: string;
@@ -57,6 +73,7 @@ export interface UserRecord {
   isActive: boolean;
   roleId: string;
   roleName: string;
+  permissions: string[];
   lastLoginAt: string | null;
   createdAt: string;
 }
@@ -537,9 +554,8 @@ export interface BalanceReportRecord {
 export interface DashboardSummary {
   metrics: DashboardMetric[];
   lowStock: StockLevelRecord[];
-  recentMovements: StockMovementRecord[];
-  topClients: ClientRecord[];
-  topProducts: ProductRecord[];
+  recentDocuments: DashboardRecentDocument[];
+  documentStatusSummary: DashboardDocumentStatusSummary;
 }
 
 export interface LoginResult {

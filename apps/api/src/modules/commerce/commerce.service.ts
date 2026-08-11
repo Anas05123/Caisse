@@ -38,6 +38,42 @@ async function buildDocumentNumber(prefix: "PI" | "SI" | "PAY") {
   return `${resolvedPrefix}-${stamp}-${suffix}`;
 }
 
+async function lockSalesInvoiceRow(transaction: Prisma.TransactionClient, id: string) {
+  await transaction.$queryRaw`
+    SELECT "id"
+    FROM "SalesInvoice"
+    WHERE "id" = ${id}
+    FOR UPDATE
+  `;
+}
+
+async function lockPurchaseInvoiceRow(transaction: Prisma.TransactionClient, id: string) {
+  await transaction.$queryRaw`
+    SELECT "id"
+    FROM "PurchaseInvoice"
+    WHERE "id" = ${id}
+    FOR UPDATE
+  `;
+}
+
+async function lockClientRow(transaction: Prisma.TransactionClient, id: string) {
+  await transaction.$queryRaw`
+    SELECT "id"
+    FROM "Client"
+    WHERE "id" = ${id}
+    FOR UPDATE
+  `;
+}
+
+async function lockSupplierRow(transaction: Prisma.TransactionClient, id: string) {
+  await transaction.$queryRaw`
+    SELECT "id"
+    FROM "Supplier"
+    WHERE "id" = ${id}
+    FOR UPDATE
+  `;
+}
+
 function paymentStatusFromAmounts(totalAmount: number, paidAmount: number): InvoicePaymentStatus {
   if (paidAmount <= 0) {
     return "UNPAID";
@@ -972,6 +1008,7 @@ export async function createPayment(input: {
       }
 
       if (salesInvoiceId) {
+        await lockSalesInvoiceRow(transaction, salesInvoiceId);
         const invoice = await transaction.salesInvoice.findUnique({
           where: { id: salesInvoiceId },
           include: { client: true },
@@ -1006,12 +1043,18 @@ export async function createPayment(input: {
         throw notFound("Client not found");
       }
 
-      if (input.amount > decimalToNumber(client.currentBalance)) {
+      await lockClientRow(transaction, client.id);
+      const lockedClient = await transaction.client.findUnique({ where: { id: client.id } });
+      if (!lockedClient) {
+        throw notFound("Client not found");
+      }
+
+      if (input.amount > decimalToNumber(lockedClient.currentBalance)) {
         throw badRequest("Payment amount exceeds the client balance");
       }
 
       await transaction.client.update({
-        where: { id: client.id },
+        where: { id: lockedClient.id },
         data: {
           currentBalance: {
             decrement: input.amount,
@@ -1024,6 +1067,7 @@ export async function createPayment(input: {
       }
 
       if (purchaseInvoiceId) {
+        await lockPurchaseInvoiceRow(transaction, purchaseInvoiceId);
         const invoice = await transaction.purchaseInvoice.findUnique({
           where: { id: purchaseInvoiceId },
           include: { supplier: true },
@@ -1058,12 +1102,18 @@ export async function createPayment(input: {
         throw notFound("Supplier not found");
       }
 
-      if (input.amount > decimalToNumber(supplier.currentBalance)) {
+      await lockSupplierRow(transaction, supplier.id);
+      const lockedSupplier = await transaction.supplier.findUnique({ where: { id: supplier.id } });
+      if (!lockedSupplier) {
+        throw notFound("Supplier not found");
+      }
+
+      if (input.amount > decimalToNumber(lockedSupplier.currentBalance)) {
         throw badRequest("Payment amount exceeds the supplier balance");
       }
 
       await transaction.supplier.update({
-        where: { id: supplier.id },
+        where: { id: lockedSupplier.id },
         data: {
           currentBalance: {
             decrement: input.amount,

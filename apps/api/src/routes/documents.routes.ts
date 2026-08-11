@@ -1,10 +1,12 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
+import type { BusinessDocumentType } from "@prisma/client";
 
-import { asyncHandler } from "../lib/errors.js";
+import { asyncHandler, notFound } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/http.js";
+import { prisma } from "../lib/prisma.js";
 import { createBusinessDocumentPdf } from "../lib/reporting.js";
 import type { AuthenticatedRequest } from "../modules/auth/auth.types.js";
-import { requireAuth } from "../modules/auth/auth.middleware.js";
+import { requireAnyPermission, requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
 import {
   accountLedgerQuerySchema,
   businessDocumentInputSchema,
@@ -27,8 +29,76 @@ import {
 
 export const documentsRouter = Router();
 
+function documentPermissionForType(type: BusinessDocumentType) {
+  return ["SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(type)
+    ? "purchases.manage"
+    : "sales.manage";
+}
+
+function requireBusinessDocumentBodyPermission(): RequestHandler {
+  return (request, response, next) => {
+    const type = request.body?.type as BusinessDocumentType | undefined;
+
+    if (!type) {
+      next();
+      return;
+    }
+
+    requirePermission(documentPermissionForType(type))(request, response, next);
+  };
+}
+
+function requireExistingDocumentPermission(): RequestHandler {
+  return async (request, response, next) => {
+    try {
+      const document = await prisma.businessDocument.findUnique({
+        where: { id: String(request.params.id) },
+        select: { type: true },
+      });
+
+      if (!document) {
+        next(notFound("Document not found"));
+        return;
+      }
+
+      requirePermission(documentPermissionForType(document.type))(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+function requireGeneratedDocumentPermissions(): RequestHandler {
+  return async (request, response, next) => {
+    try {
+      const source = await prisma.businessDocument.findUnique({
+        where: { id: String(request.params.id) },
+        select: { type: true },
+      });
+
+      if (!source) {
+        next(notFound("Document not found"));
+        return;
+      }
+
+      const targetType = request.body?.targetType as BusinessDocumentType | undefined;
+      const requiredPermissions = new Set<string>([documentPermissionForType(source.type)]);
+
+      if (targetType) {
+        requiredPermissions.add(documentPermissionForType(targetType));
+      }
+
+      requireAnyPermission([...requiredPermissions])(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
 documentsRouter.get(
   "/business-documents",
+  requireAuth,
+  requireAnyPermission(["sales.manage", "purchases.manage"]),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, businessDocumentListQuerySchema);
     response.json(await listBusinessDocuments(query));
@@ -37,6 +107,8 @@ documentsRouter.get(
 
 documentsRouter.get(
   "/business-documents/delivery-notes/registry",
+  requireAuth,
+  requirePermission("sales.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, deliveryNoteRegistryQuerySchema);
     response.json(await listDeliveryNoteRegistry(query));
@@ -45,6 +117,8 @@ documentsRouter.get(
 
 documentsRouter.get(
   "/business-documents/:id",
+  requireAuth,
+  requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
     response.json(await getBusinessDocumentById(String(request.params.id)));
   }),
@@ -52,6 +126,8 @@ documentsRouter.get(
 
 documentsRouter.get(
   "/business-documents/:id/pdf",
+  requireAuth,
+  requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
     const pdf = await createBusinessDocumentPdf(String(request.params.id));
     response.setHeader("Content-Type", "application/pdf");
@@ -63,6 +139,7 @@ documentsRouter.get(
 documentsRouter.post(
   "/business-documents",
   requireAuth,
+  requireBusinessDocumentBodyPermission(),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, businessDocumentInputSchema);
     response.status(201).json(
@@ -77,6 +154,7 @@ documentsRouter.post(
 documentsRouter.put(
   "/business-documents/:id",
   requireAuth,
+  requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, businessDocumentInputSchema);
     response.json(
@@ -91,6 +169,7 @@ documentsRouter.put(
 documentsRouter.post(
   "/business-documents/:id/validate",
   requireAuth,
+  requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
     response.json(
       await validateBusinessDocument(
@@ -104,6 +183,7 @@ documentsRouter.post(
 documentsRouter.post(
   "/business-documents/:id/cancel",
   requireAuth,
+  requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
     response.json(await cancelBusinessDocument(String(request.params.id)));
   }),
@@ -112,6 +192,7 @@ documentsRouter.post(
 documentsRouter.delete(
   "/business-documents/:id",
   requireAuth,
+  requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
     await deleteBusinessDocument(String(request.params.id));
     response.status(204).send();
@@ -121,6 +202,7 @@ documentsRouter.delete(
 documentsRouter.post(
   "/business-documents/:id/generate",
   requireAuth,
+  requireGeneratedDocumentPermissions(),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, generateDocumentSchema);
     response.status(201).json(
@@ -135,6 +217,8 @@ documentsRouter.post(
 
 documentsRouter.get(
   "/account-ledger",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, accountLedgerQuerySchema);
     response.json(await listAccountLedgerEntries(query));

@@ -8,7 +8,7 @@ function contains(search?: string) {
   return search ? { contains: search, mode: "insensitive" as const } : undefined;
 }
 
-function mapClient(client: {
+export function mapClient(client: {
   id: string;
   code: string;
   companyName: string;
@@ -125,6 +125,10 @@ function mapClient(client: {
 }
 
 async function nextClientCodeTransaction(transaction: Prisma.TransactionClient) {
+  await transaction.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtext('client-code-sequence'))
+  `;
+
   const numericRows = await transaction.$queryRaw<Array<{ code: string }>>`
     SELECT "code"
     FROM "Client"

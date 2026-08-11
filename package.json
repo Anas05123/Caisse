@@ -13,7 +13,7 @@
     "dev": "npm run dev:desktop",
     "dev:api": "npm run dev --workspace api",
     "dev:web": "npm run dev --workspace web",
-    "dev:desktop": "concurrently -k \"npm run dev:api\" \"npm run dev:web\" \"npm run dev:shell --workspace desktop\"",
+    "dev:desktop": "npm run build:desktop && concurrently -k \"npm run dev:api\" \"npm run dev:web\" \"npm run dev:shell --workspace desktop\"",
     "build": "npm run build:api && npm run build:web && npm run build:desktop",
     "build:api": "npm run build --workspace api",
     "build:web": "npm run build --workspace web",

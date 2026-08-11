@@ -14,7 +14,7 @@ authRouter.post(
   "/login",
   asyncHandler(async (request, response) => {
     const input = parseBody(request, loginSchema);
-    const result = await login(input.email, input.password);
+    const result = await login(input.identifier ?? input.email!, input.password);
     response.json(result);
   }),
 );

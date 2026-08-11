@@ -17,9 +17,17 @@ import { requireAuth } from "./modules/auth/auth.middleware.js";
 
 export const app = express();
 
+// Accept development origins (both vite default ports) and allow non-browser requests
 app.use(
   cors({
-    origin: config.webOrigin,
+    origin: (origin, callback) => {
+      // allow requests with no origin (curl, server-to-server)
+      if (!origin) return callback(null, true);
+      const allowed = [config.webOrigin, "http://localhost:5173", "http://localhost:5174"]
+        .filter(Boolean);
+      if (allowed.includes(origin)) return callback(null, true);
+      return callback(new Error("Not allowed by CORS"));
+    },
   }),
 );
 app.use(express.json());

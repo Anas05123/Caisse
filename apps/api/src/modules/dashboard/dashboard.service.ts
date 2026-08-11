@@ -1,91 +1,115 @@
 import { prisma } from "../../lib/prisma.js";
-import { decimalToNumber, toMoney } from "../../lib/serialize.js";
-import { listClients } from "../partners/partners.service.js";
-import { listProducts, listStockLevels, listStockMovements } from "../inventory/inventory.service.js";
+import { listStockLevels } from "../inventory/inventory.service.js";
+
+type DashboardDocumentStatusKey = "draft" | "validated" | "cancelled";
 
 export async function getDashboardSummary() {
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const [
+    clientCount,
+    supplierCount,
+    productCount,
+    pendingDeliveryCount,
+    draftDocumentCount,
+    documentStatusGroups,
+    recentDocumentsRaw,
+    lowStock,
+  ] = await Promise.all([
+    prisma.client.count({ where: { isActive: true } }),
+    prisma.supplier.count({ where: { isActive: true } }),
+    prisma.product.count({ where: { isActive: true } }),
+    prisma.salesInvoice.count({
+      where: {
+        status: "POSTED",
+        deliveryStatus: { in: ["PENDING", "PARTIAL"] },
+      },
+    }),
+    prisma.businessDocument.count({ where: { status: "DRAFT" } }),
+    prisma.businessDocument.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.businessDocument.findMany({
+      select: {
+        id: true,
+        documentNumber: true,
+        type: true,
+        status: true,
+        issueDate: true,
+        client: { select: { companyName: true } },
+        supplier: { select: { companyName: true } },
+        warehouse: { select: { name: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 8,
+    }),
+    listStockLevels({ lowStock: true }),
+  ]);
 
-  const [clientCount, supplierCount, productCount, stockLevels, recentMovements, clients, products, salesInvoices, purchaseInvoices] =
-    await Promise.all([
-      prisma.client.count({ where: { isActive: true } }),
-      prisma.supplier.count({ where: { isActive: true } }),
-      prisma.product.count({ where: { isActive: true } }),
-      prisma.stockLevel.findMany({
-        include: {
-          product: true,
-          warehouse: true,
-        },
-      }),
-      listStockMovements({}),
-      listClients(),
-      listProducts(),
-      prisma.salesInvoice.findMany({
-        where: { status: "POSTED" },
-        select: { issueDate: true, totalAmount: true, paidAmount: true, dueDate: true, paymentStatus: true },
-      }),
-      prisma.purchaseInvoice.findMany({
-        where: { status: "POSTED" },
-        select: { totalAmount: true, paidAmount: true, dueDate: true, paymentStatus: true },
-      }),
-    ]);
+  const documentStatusSummary = documentStatusGroups.reduce(
+    (summary, group) => ({
+      ...summary,
+      [group.status.toLowerCase()]: group._count._all,
+    }),
+    { draft: 0, validated: 0, cancelled: 0 } as Record<DashboardDocumentStatusKey, number>,
+  );
 
-  const stockValue = stockLevels.reduce(
-    (sum, level) => sum + decimalToNumber(level.quantity) * decimalToNumber(level.product.purchasePrice),
-    0,
-  );
-  const salesToday = salesInvoices
-    .filter((invoice) => invoice.issueDate >= startOfToday)
-    .reduce((sum, invoice) => sum + decimalToNumber(invoice.totalAmount), 0);
-  const receivables = salesInvoices.reduce(
-    (sum, invoice) => sum + (decimalToNumber(invoice.totalAmount) - decimalToNumber(invoice.paidAmount)),
-    0,
-  );
-  const payables = purchaseInvoices.reduce(
-    (sum, invoice) => sum + (decimalToNumber(invoice.totalAmount) - decimalToNumber(invoice.paidAmount)),
-    0,
-  );
-  const overdueReceivables = salesInvoices.filter(
-    (invoice) => invoice.paymentStatus !== "PAID" && invoice.dueDate && invoice.dueDate < new Date(),
-  ).length;
-
-  const lowStock = await listStockLevels({ lowStock: true });
+  const recentDocuments = recentDocumentsRaw.map((document) => ({
+    id: document.id,
+    documentNumber: document.documentNumber,
+    type: document.type,
+    status: document.status,
+    issueDate: document.issueDate.toISOString(),
+    partyName: document.client?.companyName ?? document.supplier?.companyName ?? null,
+    warehouseName: document.warehouse?.name ?? null,
+  }));
 
   return {
     metrics: [
       {
-        key: "salesToday",
-        label: "Today's Sales",
-        value: toMoney(salesToday),
-        detail: `${clientCount} active clients ready for invoicing`,
-        trend: "up" as const,
-      },
-      {
-        key: "receivables",
-        label: "Receivables",
-        value: toMoney(receivables),
-        detail: `${overdueReceivables} overdue sales invoices`,
-        trend: overdueReceivables > 0 ? ("down" as const) : ("up" as const),
-      },
-      {
-        key: "payables",
-        label: "Supplier Payables",
-        value: toMoney(payables),
-        detail: `${supplierCount} configured suppliers`,
+        key: "products",
+        label: "Articles",
+        value: productCount.toString(),
+        detail: "Articles actifs dans le catalogue",
         trend: "stable" as const,
       },
       {
-        key: "stockValue",
-        label: "Stock Value",
-        value: toMoney(stockValue),
-        detail: `${productCount} catalog items, ${lowStock.length} at reorder point`,
+        key: "clients",
+        label: "Clients",
+        value: clientCount.toString(),
+        detail: "Comptes clients actifs",
+        trend: "stable" as const,
+      },
+      {
+        key: "suppliers",
+        label: "Fournisseurs",
+        value: supplierCount.toString(),
+        detail: "Fournisseurs actifs",
+        trend: "stable" as const,
+      },
+      {
+        key: "lowStock",
+        label: "Stock faible",
+        value: lowStock.length.toString(),
+        detail: "Articles sous seuil minimum",
         trend: lowStock.length > 0 ? ("down" as const) : ("up" as const),
+      },
+      {
+        key: "pendingDelivery",
+        label: "BL en attente",
+        value: pendingDeliveryCount.toString(),
+        detail: "Factures vente a livrer",
+        trend: pendingDeliveryCount > 0 ? ("down" as const) : ("up" as const),
+      },
+      {
+        key: "documentsToProcess",
+        label: "Documents a traiter",
+        value: draftDocumentCount.toString(),
+        detail: "Documents en brouillon",
+        trend: draftDocumentCount > 0 ? ("down" as const) : ("up" as const),
       },
     ],
     lowStock,
-    recentMovements,
-    topClients: [...clients].sort((left, right) => right.currentBalance - left.currentBalance).slice(0, 5),
-    topProducts: [...products].sort((left, right) => right.totalStock - left.totalStock).slice(0, 5),
+    recentDocuments,
+    documentStatusSummary,
   };
 }

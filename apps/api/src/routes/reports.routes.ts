@@ -9,6 +9,7 @@ import {
   createSalesReportWorkbook,
 } from "../lib/reporting.js";
 import { parseQuery } from "../lib/http.js";
+import { requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
 import { getAccountingReport, getBalanceReport, getPaymentReport, getPurchaseReport, getSalesReport } from "../modules/reports/reports.service.js";
 import { reportQuerySchema } from "../modules/reports/reports.schemas.js";
 
@@ -16,6 +17,8 @@ export const reportsRouter = Router();
 
 reportsRouter.get(
   "/overview",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_req, res) => {
     res.json({
       generatedAt: new Date().toISOString(),
@@ -29,6 +32,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/overview/export/pdf",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_req, res) => {
     const pdf = await createOverviewPdf();
     res.setHeader("Content-Type", "application/pdf");
@@ -39,6 +44,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/overview/export/excel",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_req, res) => {
     const workbook = await createOverviewWorkbook();
     res.setHeader(
@@ -52,6 +59,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/sales",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, reportQuerySchema);
     response.json(await getSalesReport(query));
@@ -60,6 +69,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/purchases",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, reportQuerySchema);
     response.json(await getPurchaseReport(query));
@@ -68,6 +79,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/payments",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, reportQuerySchema);
     response.json(await getPaymentReport(query));
@@ -76,6 +89,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/accounting",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_request, response) => {
     response.json(await getAccountingReport());
   }),
@@ -83,6 +98,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/balances",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_request, response) => {
     response.json(await getBalanceReport());
   }),
@@ -90,6 +107,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/sales/export/excel",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_req, res) => {
     const workbook = await createSalesReportWorkbook();
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -100,6 +119,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/purchases/export/excel",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_req, res) => {
     const workbook = await createPurchaseReportWorkbook();
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -110,6 +131,8 @@ reportsRouter.get(
 
 reportsRouter.get(
   "/payments/export/excel",
+  requireAuth,
+  requirePermission("accounting.view"),
   asyncHandler(async (_req, res) => {
     const workbook = await createPaymentReportWorkbook();
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

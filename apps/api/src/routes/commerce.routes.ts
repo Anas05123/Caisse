@@ -7,7 +7,7 @@ import {
   createPurchaseInvoicePdf,
   createSalesInvoicePdf,
 } from "../lib/reporting.js";
-import { requireAuth } from "../modules/auth/auth.middleware.js";
+import { requireAnyPermission, requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
 import type { AuthenticatedRequest } from "../modules/auth/auth.types.js";
 import {
   commerceListQuerySchema,
@@ -32,6 +32,8 @@ export const commerceRouter = Router();
 
 commerceRouter.get(
   "/payment-methods",
+  requireAuth,
+  requireAnyPermission(["payments.manage", "sales.manage", "purchases.manage"]),
   asyncHandler(async (_request, response) => {
     response.json(await listPaymentMethods());
   }),
@@ -39,6 +41,8 @@ commerceRouter.get(
 
 commerceRouter.get(
   "/purchase-invoices",
+  requireAuth,
+  requirePermission("purchases.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, commerceListQuerySchema);
     response.json(
@@ -56,6 +60,7 @@ commerceRouter.get(
 commerceRouter.post(
   "/purchase-invoices",
   requireAuth,
+  requirePermission("purchases.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, purchaseInvoiceCreateSchema);
     response.status(201).json(
@@ -70,6 +75,7 @@ commerceRouter.post(
 commerceRouter.post(
   "/purchase-invoices/:id/validate",
   requireAuth,
+  requirePermission("purchases.manage"),
   asyncHandler(async (request, response) => {
     response.json(
       await validatePurchaseInvoice(
@@ -82,6 +88,8 @@ commerceRouter.post(
 
 commerceRouter.get(
   "/purchase-invoices/:id",
+  requireAuth,
+  requirePermission("purchases.manage"),
   asyncHandler(async (request, response) => {
     response.json(await getPurchaseInvoiceById(String(request.params.id)));
   }),
@@ -89,6 +97,8 @@ commerceRouter.get(
 
 commerceRouter.get(
   "/purchase-invoices/:id/pdf",
+  requireAuth,
+  requirePermission("purchases.manage"),
   asyncHandler(async (request, response) => {
     const pdf = await createPurchaseInvoicePdf(String(request.params.id));
     response.setHeader("Content-Type", "application/pdf");
@@ -99,6 +109,8 @@ commerceRouter.get(
 
 commerceRouter.get(
   "/sales-invoices",
+  requireAuth,
+  requirePermission("sales.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, commerceListQuerySchema);
     response.json(
@@ -116,6 +128,7 @@ commerceRouter.get(
 commerceRouter.post(
   "/sales-invoices",
   requireAuth,
+  requirePermission("sales.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, salesInvoiceCreateSchema);
     response.status(201).json(
@@ -130,6 +143,7 @@ commerceRouter.post(
 commerceRouter.post(
   "/sales-invoices/:id/validate",
   requireAuth,
+  requirePermission("sales.manage"),
   asyncHandler(async (request, response) => {
     response.json(
       await validateSalesInvoice(
@@ -142,6 +156,8 @@ commerceRouter.post(
 
 commerceRouter.get(
   "/sales-invoices/:id/pdf",
+  requireAuth,
+  requirePermission("sales.manage"),
   asyncHandler(async (request, response) => {
     const pdf = await createSalesInvoicePdf(String(request.params.id));
     response.setHeader("Content-Type", "application/pdf");
@@ -152,6 +168,8 @@ commerceRouter.get(
 
 commerceRouter.get(
   "/payments",
+  requireAuth,
+  requirePermission("payments.manage"),
   asyncHandler(async (request, response) => {
     const query = parseQuery(request, commerceListQuerySchema);
     response.json(
@@ -168,6 +186,7 @@ commerceRouter.get(
 commerceRouter.post(
   "/payments",
   requireAuth,
+  requirePermission("payments.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, paymentCreateSchema);
     response.status(201).json(
@@ -181,6 +200,8 @@ commerceRouter.post(
 
 commerceRouter.get(
   "/payments/:id/pdf",
+  requireAuth,
+  requirePermission("payments.manage"),
   asyncHandler(async (request, response) => {
     const pdf = await createPaymentReceiptPdf(String(request.params.id));
     response.setHeader("Content-Type", "application/pdf");

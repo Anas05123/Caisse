@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from "electron";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -11,6 +11,135 @@ const defaultConfig: DesktopConfig = {
 };
 
 let currentConfig = defaultConfig;
+
+interface WindowSizePreset {
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+  marginX: number;
+  marginY: number;
+}
+
+const sectionWindowPresets: Record<string, WindowSizePreset> = {
+  accounting: { width: 1320, height: 840, minWidth: 1080, minHeight: 700, marginX: 32, marginY: 48 },
+  documents: { width: 1400, height: 900, minWidth: 1180, minHeight: 760, marginX: 24, marginY: 36 },
+  sales: { width: 1360, height: 860, minWidth: 1120, minHeight: 720, marginX: 28, marginY: 44 },
+  purchases: { width: 1360, height: 860, minWidth: 1120, minHeight: 720, marginX: 28, marginY: 44 },
+  products: { width: 1540, height: 940, minWidth: 1240, minHeight: 780, marginX: 16, marginY: 28 },
+  clients: { width: 1280, height: 820, minWidth: 1040, minHeight: 680, marginX: 36, marginY: 56 },
+  suppliers: { width: 1280, height: 820, minWidth: 1040, minHeight: 680, marginX: 36, marginY: 56 },
+  stock: { width: 1360, height: 860, minWidth: 1120, minHeight: 720, marginX: 28, marginY: 44 },
+  reports: { width: 1320, height: 840, minWidth: 1080, minHeight: 700, marginX: 32, marginY: 48 },
+  payments: { width: 1240, height: 800, minWidth: 1040, minHeight: 680, marginX: 40, marginY: 56 },
+  settings: { width: 1180, height: 780, minWidth: 980, minHeight: 660, marginX: 52, marginY: 72 },
+  categories: { width: 1120, height: 740, minWidth: 940, minHeight: 620, marginX: 64, marginY: 84 },
+  warehouses: { width: 1120, height: 740, minWidth: 940, minHeight: 620, marginX: 64, marginY: 84 },
+  roles: { width: 1180, height: 780, minWidth: 980, minHeight: 660, marginX: 52, marginY: 72 },
+  users: { width: 1240, height: 800, minWidth: 1040, minHeight: 680, marginX: 44, marginY: 64 },
+};
+
+const defaultMainWindowPreset: WindowSizePreset = {
+  width: 1260,
+  height: 840,
+  minWidth: 1040,
+  minHeight: 700,
+  marginX: 48,
+  marginY: 64,
+};
+
+const defaultStandaloneWindowPreset: WindowSizePreset = {
+  width: 1240,
+  height: 820,
+  minWidth: 1040,
+  minHeight: 680,
+  marginX: 40,
+  marginY: 56,
+};
+
+const sectionWindowTitles: Record<string, string> = {
+  dashboard: "Tableau de bord",
+  accounting: "Comptabilite",
+  clients: "Clients",
+  suppliers: "Fournisseurs",
+  products: "Articles",
+  purchases: "Documents Achat",
+  sales: "Documents Vente",
+  payments: "Reglements",
+  stock: "Stock",
+  documents: "Documents",
+  reports: "Rapports",
+  settings: "Parametres",
+  categories: "Categories",
+  warehouses: "Depots",
+  roles: "Roles",
+  users: "Utilisateurs",
+};
+
+function clampWindowDimension(target: number, workAreaDimension: number, margin: number, minimum: number) {
+  const available = Math.max(720, workAreaDimension - margin);
+  return Math.max(Math.min(minimum, available), Math.min(target, available));
+}
+
+function getWindowTitle(section: string | undefined, query: Record<string, string> | undefined) {
+  const productName = "Grossiste ERP";
+
+  if (!section) {
+    return `Accueil - ${productName}`;
+  }
+
+  if (section === "documents") {
+    if (query?.newDocument === "DELIVERY_NOTE" || query?.documentType === "DELIVERY_NOTE") {
+      return `Bon de Livraison - ${productName}`;
+    }
+
+    if (query?.documentType === "SALES_INVOICE") {
+      return `Facture Vente - ${productName}`;
+    }
+
+    if (query?.documentType === "PROFORMA") {
+      return `Facture Proforma - ${productName}`;
+    }
+
+    if (query?.documentType === "CREDIT_NOTE") {
+      return `Facture d'avoir - ${productName}`;
+    }
+
+    return `Documents commerciaux - ${productName}`;
+  }
+
+  const sectionTitle = sectionWindowTitles[section] ?? section;
+  return `${sectionTitle} - ${productName}`;
+}
+
+function getWindowSize(section: string | undefined, query: Record<string, string> | undefined) {
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const isStandaloneSectionWindow = Boolean(section);
+  const sectionKey = section ?? "dashboard";
+  const preset = isStandaloneSectionWindow
+    ? sectionWindowPresets[sectionKey] ?? defaultStandaloneWindowPreset
+    : defaultMainWindowPreset;
+
+  const isDocumentOperation = sectionKey === "documents" && query?.standalone === "1";
+  const isProductEditor = sectionKey === "products"
+    && query?.standalone === "1"
+    && (query?.view === "new" || query?.view === "edit" || query?.view === "view");
+  const adjustedPreset = isDocumentOperation
+    ? { ...preset, width: 1400, height: 900, minWidth: 1180, minHeight: 740 }
+    : isProductEditor
+      ? { ...preset, width: 1180, height: 760, minWidth: 1060, minHeight: 700, marginX: 80, marginY: 72 }
+    : preset;
+
+  const width = clampWindowDimension(adjustedPreset.width, workArea.width, adjustedPreset.marginX, adjustedPreset.minWidth);
+  const height = clampWindowDimension(adjustedPreset.height, workArea.height, adjustedPreset.marginY, adjustedPreset.minHeight);
+
+  return {
+    width,
+    height,
+    minWidth: Math.min(adjustedPreset.minWidth, width),
+    minHeight: Math.min(adjustedPreset.minHeight, height),
+  };
+}
 
 function getConfigPath() {
   return path.join(app.getPath("userData"), "desktop-config.json");
@@ -62,12 +191,111 @@ function getRendererEntry() {
   };
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function createRendererFallbackHtml(title: string, target: string, error: unknown) {
+  const message = escapeHtml(error instanceof Error ? error.message : String(error));
+  const safeTarget = escapeHtml(target);
+  const safeTitle = escapeHtml(title);
+
+  return `
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${safeTitle}</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI", Arial, sans-serif;
+      }
+
+      body {
+        align-items: center;
+        background: linear-gradient(135deg, #071824, #101820);
+        color: #f8fafc;
+        display: flex;
+        justify-content: center;
+        min-height: 100vh;
+        margin: 0;
+      }
+
+      main {
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 18px;
+        box-shadow: 0 22px 80px rgba(0, 0, 0, 0.36);
+        max-width: 760px;
+        padding: 30px;
+        width: min(86vw, 760px);
+      }
+
+      h1 {
+        font-size: 24px;
+        margin: 0 0 10px;
+      }
+
+      p {
+        color: #cbd5e1;
+        line-height: 1.5;
+      }
+
+      code {
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        color: #93c5fd;
+        display: block;
+        margin-top: 8px;
+        overflow-wrap: anywhere;
+        padding: 10px;
+      }
+
+      .badge {
+        background: #dc2626;
+        border-radius: 999px;
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        margin-bottom: 14px;
+        padding: 8px 12px;
+        text-transform: uppercase;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="badge">Renderer failed</span>
+      <h1>Grossiste ERP could not open the interface</h1>
+      <p>The desktop window is running, but the web interface did not load. This prevents the app from staying as an empty dark screen.</p>
+      <p><strong>Target loaded:</strong><code>${safeTarget}</code></p>
+      <p><strong>Error:</strong><code>${message}</code></p>
+      <p>If you are in development, make sure the API and Vite web server are running. If this is the installed app, rebuild and reinstall the latest setup.</p>
+    </main>
+  </body>
+</html>`;
+}
+
 async function createAppWindow(section?: string, query?: Record<string, string>) {
+  const { width, height, minWidth, minHeight } = getWindowSize(section, query);
+  const title = getWindowTitle(section, query);
+
   const mainWindow = new BrowserWindow({
-    width: 1460,
-    height: 920,
-    minWidth: 1200,
-    minHeight: 760,
+    title,
+    width,
+    height,
+    minWidth,
+    minHeight,
+    show: false,
+    center: true,
     backgroundColor: "#1d1d1f",
     autoHideMenuBar: true,
     webPreferences: {
@@ -77,6 +305,22 @@ async function createAppWindow(section?: string, query?: Record<string, string>)
     },
   });
 
+  if (!section) {
+    mainWindow.maximize();
+  }
+
+  mainWindow.once("ready-to-show", () => {
+    if (!section) {
+      mainWindow.maximize();
+    }
+
+    mainWindow.show();
+  });
+
+  mainWindow.on("page-title-updated", (event) => {
+    event.preventDefault();
+  });
+
   const rendererEntry = getRendererEntry();
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -84,22 +328,45 @@ async function createAppWindow(section?: string, query?: Record<string, string>)
     return { action: "deny" };
   });
 
-  if (rendererEntry.mode === "url") {
-    const url = new URL(rendererEntry.value);
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+    console.error("Renderer failed to load", { errorCode, errorDescription, validatedURL });
+  });
 
-    if (section) {
-      url.searchParams.set("section", section);
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    console.error("Renderer process gone", details);
+  });
+
+  mainWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+    if (level >= 2) {
+      console.error(`[renderer:${level}] ${message} (${sourceId}:${line})`);
     }
+  });
 
-    if (query) {
-      Object.entries(query).forEach(([key, value]) => {
-        url.searchParams.set(key, value);
-      });
+  let target = rendererEntry.value;
+
+  try {
+    if (rendererEntry.mode === "url") {
+      const url = new URL(rendererEntry.value);
+
+      if (section) {
+        url.searchParams.set("section", section);
+      }
+
+      if (query) {
+        Object.entries(query).forEach(([key, value]) => {
+          url.searchParams.set(key, value);
+        });
+      }
+
+      target = url.toString();
+      await mainWindow.loadURL(target);
+    } else {
+      target = rendererEntry.value;
+      await mainWindow.loadFile(rendererEntry.value, { query: { ...(section ? { section } : {}), ...(query ?? {}) } });
     }
-
-    await mainWindow.loadURL(url.toString());
-  } else {
-    await mainWindow.loadFile(rendererEntry.value, { query: { ...(section ? { section } : {}), ...(query ?? {}) } });
+  } catch (error) {
+    console.error("Renderer load failed", error);
+    await mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(createRendererFallbackHtml(title, target, error))}`);
   }
 
   return mainWindow;
@@ -150,18 +417,18 @@ ipcMain.handle("desktop:ping-server", async (_event, apiBaseUrl: string) => {
     if (!response.ok) {
       return {
         ok: false,
-        message: `Health check failed with status ${response.status}`,
+        message: `Verification serveur echouee avec le statut ${response.status}`,
       };
     }
 
     return {
       ok: true,
-      message: "Server is reachable",
+      message: "Serveur joignable",
     };
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : "Unknown connection error",
+      message: error instanceof Error ? error.message : "Erreur de connexion inconnue",
     };
   }
 });
@@ -184,7 +451,7 @@ ipcMain.handle("desktop:print-html", async (_event, payload: { html: string; tit
         },
         (success, failureReason) => {
           if (!success) {
-            reject(new Error(failureReason || "Print failed"));
+            reject(new Error(failureReason || "Impression echouee"));
             return;
           }
 

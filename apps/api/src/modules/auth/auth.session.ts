@@ -36,7 +36,15 @@ export async function getSessionUser(sessionToken: string) {
     include: {
       user: {
         include: {
-          role: true,
+          role: {
+            include: {
+              permissions: {
+                include: {
+                  permission: true,
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -55,6 +63,7 @@ export async function getSessionUser(sessionToken: string) {
       isActive: session.user.isActive,
       roleId: session.user.roleId,
       roleName: session.user.role.name,
+      permissions: session.user.role.permissions.map((entry) => entry.permission.code).sort(),
       lastLoginAt: toIsoString(session.user.lastLoginAt),
       createdAt: session.user.createdAt.toISOString(),
     },

@@ -1,7 +1,12 @@
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const projectRoot = realpathSync(fileURLToPath(new URL(".", import.meta.url)));
+
 export default defineConfig({
+  root: projectRoot,
   base: "./",
   plugins: [react()],
   server: {

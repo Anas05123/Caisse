@@ -48,10 +48,18 @@ function defaultDocumentPrefix(type: BusinessDocumentType) {
 }
 
 async function buildDocumentNumber(type: BusinessDocumentType, issueDate = new Date()) {
+  return buildDocumentNumberTransaction(prisma, type, issueDate);
+}
+
+async function buildDocumentNumberTransaction(
+  transaction: Prisma.TransactionClient,
+  type: BusinessDocumentType,
+  issueDate = new Date(),
+) {
   const year = issueDate.getFullYear();
   const yearStart = new Date(year, 0, 1);
   const nextYearStart = new Date(year + 1, 0, 1);
-  const fiscalSettings = await prisma.fiscalSettings.findUnique({ where: { id: "default" } });
+  const fiscalSettings = await transaction.fiscalSettings.findUnique({ where: { id: "default" } });
 
   const configuredPrefix = (() => {
     switch (type) {
@@ -73,7 +81,11 @@ async function buildDocumentNumber(type: BusinessDocumentType, issueDate = new D
   })();
 
   const prefix = configuredPrefix ?? defaultDocumentPrefix(type);
-  const count = await prisma.businessDocument.count({
+  await transaction.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtext(${`business-document-number:${type}:${year}`}))
+  `;
+
+  const count = await transaction.businessDocument.count({
     where: {
       type,
       issueDate: {
@@ -112,6 +124,17 @@ function stockImpactType(type: BusinessDocumentType) {
   }
 
   return null;
+}
+
+async function lockBusinessDocumentRow(transaction: Prisma.TransactionClient, id: string) {
+  const rows = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT "id"
+    FROM "BusinessDocument"
+    WHERE "id" = ${id}
+    FOR UPDATE
+  `;
+
+  return rows.length > 0;
 }
 
 function mapDocumentLine(line: {
@@ -605,7 +628,7 @@ export async function createBusinessDocument(input: {
 
     const document = await transaction.businessDocument.create({
       data: {
-        documentNumber: await buildDocumentNumber(input.type, input.issueDate),
+        documentNumber: await buildDocumentNumberTransaction(transaction, input.type, input.issueDate),
         domain: domainForType(input.type),
         type: input.type,
         issueDate: input.issueDate,
@@ -869,6 +892,12 @@ async function updateSourceFulfillment(
 
 export async function validateBusinessDocument(id: string, validatedById?: string | null) {
   return prisma.$transaction(async (transaction) => {
+    const exists = await lockBusinessDocumentRow(transaction, id);
+
+    if (!exists) {
+      throw notFound("Document not found");
+    }
+
     const document = await transaction.businessDocument.findUnique({
       where: { id },
       include: {
@@ -880,6 +909,38 @@ export async function validateBusinessDocument(id: string, validatedById?: strin
 
     if (!document) {
       throw notFound("Document not found");
+    }
+
+    if (document.status === "VALIDATED") {
+      const current = await transaction.businessDocument.findUnique({
+        where: { id },
+        include: {
+          client: true,
+          supplier: true,
+          warehouse: true,
+          createdBy: { select: { fullName: true } },
+          validatedBy: { select: { fullName: true } },
+          lines: { include: { product: true } },
+          outgoingLinks: {
+            include: {
+              sourceDocument: { select: { documentNumber: true, type: true } },
+              targetDocument: { select: { documentNumber: true, type: true } },
+            },
+          },
+          incomingLinks: {
+            include: {
+              sourceDocument: { select: { documentNumber: true, type: true } },
+              targetDocument: { select: { documentNumber: true, type: true } },
+            },
+          },
+        },
+      });
+
+      if (!current) {
+        throw notFound("Document not found");
+      }
+
+      return mapBusinessDocument(current);
     }
 
     if (document.status !== "DRAFT") {
@@ -1010,6 +1071,12 @@ export async function generateBusinessDocument(
   createdById?: string | null,
 ) {
   return prisma.$transaction(async (transaction) => {
+    const exists = await lockBusinessDocumentRow(transaction, sourceDocumentId);
+
+    if (!exists) {
+      throw notFound("Source document not found");
+    }
+
     const source = await transaction.businessDocument.findUnique({
       where: { id: sourceDocumentId },
       include: {
@@ -1025,9 +1092,54 @@ export async function generateBusinessDocument(
       throw badRequest(`Cannot generate ${targetType} from ${source.type}`);
     }
 
+    const existingLink = await transaction.businessDocumentLink.findFirst({
+      where: {
+        sourceDocumentId,
+        linkType: "GENERATED_FROM",
+        targetDocument: {
+          type: targetType,
+        },
+      },
+      select: {
+        targetDocumentId: true,
+      },
+    });
+
+    if (existingLink?.targetDocumentId) {
+      const existingDocument = await transaction.businessDocument.findUnique({
+        where: { id: existingLink.targetDocumentId },
+        include: {
+          client: true,
+          supplier: true,
+          warehouse: true,
+          createdBy: { select: { fullName: true } },
+          validatedBy: { select: { fullName: true } },
+          lines: { include: { product: true } },
+          outgoingLinks: {
+            include: {
+              sourceDocument: { select: { documentNumber: true, type: true } },
+              targetDocument: { select: { documentNumber: true, type: true } },
+            },
+          },
+          incomingLinks: {
+            include: {
+              sourceDocument: { select: { documentNumber: true, type: true } },
+              targetDocument: { select: { documentNumber: true, type: true } },
+            },
+          },
+        },
+      });
+
+      if (!existingDocument) {
+        throw notFound("Generated document not found");
+      }
+
+      return mapBusinessDocument(existingDocument);
+    }
+
     const document = await transaction.businessDocument.create({
       data: {
-        documentNumber: await buildDocumentNumber(targetType, new Date()),
+        documentNumber: await buildDocumentNumberTransaction(transaction, targetType, new Date()),
         domain: domainForType(targetType),
         type: targetType,
         status: "DRAFT",

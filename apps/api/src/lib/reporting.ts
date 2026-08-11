@@ -145,14 +145,14 @@ export const createOverviewPdf = async (): Promise<Buffer> => {
 
     drawTable(
       doc,
-      "Recent Inventory Activity",
-      ["Date", "Product", "Warehouse", "Type", "Qty"],
-      summary.recentMovements.slice(0, 10).map((movement) => [
-        new Date(movement.createdAt).toLocaleDateString(),
-        movement.productName,
-        movement.warehouseName,
-        movement.type,
-        String(movement.quantity),
+      "Recent Documents",
+      ["Date", "Number", "Type", "Party", "Status"],
+      summary.recentDocuments.slice(0, 10).map((document) => [
+        new Date(document.issueDate).toLocaleDateString(),
+        document.documentNumber,
+        document.type,
+        document.partyName ?? document.warehouseName ?? "-",
+        document.status,
       ]),
     );
   });
@@ -355,17 +355,27 @@ export const createOverviewWorkbook = async (): Promise<Buffer> => {
   ];
   summary.lowStock.forEach((item) => lowStockSheet.addRow(item));
 
-  const movementsSheet = workbook.addWorksheet("Stock Movements");
-  movementsSheet.columns = [
-    { header: "Date", key: "createdAt", width: 24 },
-    { header: "Product", key: "productName", width: 26 },
+  const documentsSheet = workbook.addWorksheet("Recent Documents");
+  documentsSheet.columns = [
+    { header: "Date", key: "issueDate", width: 18 },
+    { header: "Number", key: "documentNumber", width: 24 },
+    { header: "Type", key: "type", width: 22 },
+    { header: "Party", key: "partyName", width: 30 },
     { header: "Warehouse", key: "warehouseName", width: 22 },
-    { header: "Type", key: "type", width: 20 },
-    { header: "Quantity", key: "quantity", width: 14 },
-    { header: "Before", key: "previousQuantity", width: 14 },
-    { header: "After", key: "newQuantity", width: 14 },
+    { header: "Status", key: "status", width: 16 },
   ];
-  summary.recentMovements.forEach((movement) => movementsSheet.addRow(movement));
+  summary.recentDocuments.forEach((document) => documentsSheet.addRow(document));
+
+  const documentStatusSheet = workbook.addWorksheet("Document Status");
+  documentStatusSheet.columns = [
+    { header: "Status", key: "status", width: 18 },
+    { header: "Count", key: "count", width: 12 },
+  ];
+  documentStatusSheet.addRows([
+    { status: "DRAFT", count: summary.documentStatusSummary.draft },
+    { status: "VALIDATED", count: summary.documentStatusSummary.validated },
+    { status: "CANCELLED", count: summary.documentStatusSummary.cancelled },
+  ]);
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
 };

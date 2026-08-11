@@ -386,70 +386,80 @@ export async function applyStockDeltaTransaction(
     throw badRequest("Quantity delta cannot be zero");
   }
 
-    const product = await transaction.product.findUnique({ where: { id: input.productId } });
-    const warehouse = await transaction.warehouse.findUnique({ where: { id: input.warehouseId } });
+  const product = await transaction.product.findUnique({ where: { id: input.productId } });
+  const warehouse = await transaction.warehouse.findUnique({ where: { id: input.warehouseId } });
 
-    if (!product) {
-      throw notFound("Product not found");
-    }
+  if (!product) {
+    throw notFound("Product not found");
+  }
 
-    if (!warehouse) {
-      throw notFound("Warehouse not found");
-    }
+  if (!warehouse) {
+    throw notFound("Warehouse not found");
+  }
 
-    const existingLevel = await transaction.stockLevel.findUnique({
-      where: {
-        productId_warehouseId: {
-          productId: input.productId,
-          warehouseId: input.warehouseId,
-        },
-      },
-    });
-
-    const previousQuantity = decimalToNumber(existingLevel?.quantity ?? 0);
-    const nextQuantity = previousQuantity + input.quantityDelta;
-
-    if (nextQuantity < 0) {
-      throw badRequest("Stock cannot go negative");
-    }
-
-    const stockLevel = await transaction.stockLevel.upsert({
-      where: {
-        productId_warehouseId: {
-          productId: input.productId,
-          warehouseId: input.warehouseId,
-        },
-      },
-      create: {
+  await transaction.stockLevel.upsert({
+    where: {
+      productId_warehouseId: {
         productId: input.productId,
         warehouseId: input.warehouseId,
-        quantity: nextQuantity,
-        reservedQuantity: 0,
       },
-      update: {
-        quantity: nextQuantity,
-      },
-    });
+    },
+    create: {
+      productId: input.productId,
+      warehouseId: input.warehouseId,
+      quantity: 0,
+      reservedQuantity: 0,
+    },
+    update: {},
+  });
 
-    const movement = await transaction.stockMovement.create({
-      data: {
-        productId: input.productId,
-        warehouseId: input.warehouseId,
-        createdById: input.createdById ?? null,
-        type: input.type,
-        quantity: Math.abs(input.quantityDelta),
-        previousQuantity,
-        newQuantity: nextQuantity,
-        notes: input.notes ?? null,
-        referenceType: input.referenceType ?? null,
-        referenceId: input.referenceId ?? null,
-      },
-      include: {
-        product: true,
-        warehouse: true,
-        createdBy: true,
-      },
-    });
+  const lockedRows = await transaction.$queryRaw<Array<{ id: string; quantity: Prisma.Decimal }>>`
+    SELECT "id", "quantity"
+    FROM "StockLevel"
+    WHERE "productId" = ${input.productId}
+      AND "warehouseId" = ${input.warehouseId}
+    FOR UPDATE
+  `;
+
+  const lockedRow = lockedRows[0];
+
+  if (!lockedRow) {
+    throw notFound("Stock level not found");
+  }
+
+  const previousQuantity = decimalToNumber(lockedRow.quantity);
+  const nextQuantity = previousQuantity + input.quantityDelta;
+
+  if (nextQuantity < 0) {
+    throw badRequest("Stock cannot go negative");
+  }
+
+  const stockLevel = await transaction.stockLevel.update({
+    where: { id: lockedRow.id },
+    data: {
+      quantity: nextQuantity,
+    },
+  });
+
+  const movement = await transaction.stockMovement.create({
+    data: {
+      productId: input.productId,
+      warehouseId: input.warehouseId,
+      createdById: input.createdById ?? null,
+      type: input.type,
+      quantity: Math.abs(input.quantityDelta),
+      previousQuantity,
+      newQuantity: nextQuantity,
+      notes: input.notes ?? null,
+      referenceType: input.referenceType ?? null,
+      referenceId: input.referenceId ?? null,
+    },
+    include: {
+      product: true,
+      warehouse: true,
+      createdBy: true,
+    },
+  });
 
   return {
     stockLevel: {
