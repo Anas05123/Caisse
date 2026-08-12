@@ -11,6 +11,9 @@ const defaultConfig: DesktopConfig = {
 };
 
 let currentConfig = defaultConfig;
+let mainWindowRef: BrowserWindow | null = null;
+let loginWindowRef: BrowserWindow | null = null;
+let loginWindowDecisionMade = false;
 
 interface WindowSizePreset {
   width: number;
@@ -49,12 +52,12 @@ const defaultMainWindowPreset: WindowSizePreset = {
 };
 
 const defaultStandaloneWindowPreset: WindowSizePreset = {
-  width: 1240,
-  height: 820,
-  minWidth: 1040,
-  minHeight: 680,
-  marginX: 40,
-  marginY: 56,
+  width: 1480,
+  height: 920,
+  minWidth: 1200,
+  minHeight: 720,
+  marginX: 60,
+  marginY: 72,
 };
 
 const sectionWindowTitles: Record<string, string> = {
@@ -121,13 +124,8 @@ function getWindowSize(section: string | undefined, query: Record<string, string
     : defaultMainWindowPreset;
 
   const isDocumentOperation = sectionKey === "documents" && query?.standalone === "1";
-  const isProductEditor = sectionKey === "products"
-    && query?.standalone === "1"
-    && (query?.view === "new" || query?.view === "edit" || query?.view === "view");
   const adjustedPreset = isDocumentOperation
     ? { ...preset, width: 1400, height: 900, minWidth: 1180, minHeight: 740 }
-    : isProductEditor
-      ? { ...preset, width: 1180, height: 760, minWidth: 1060, minHeight: 700, marginX: 80, marginY: 72 }
     : preset;
 
   const width = clampWindowDimension(adjustedPreset.width, workArea.width, adjustedPreset.marginX, adjustedPreset.minWidth);
@@ -296,7 +294,7 @@ async function createAppWindow(section?: string, query?: Record<string, string>)
     minHeight,
     show: false,
     center: true,
-    backgroundColor: "#1d1d1f",
+    backgroundColor: "#041f4a",
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -373,7 +371,103 @@ async function createAppWindow(section?: string, query?: Record<string, string>)
 }
 
 async function createMainWindow() {
-  await createAppWindow();
+  // Only one main dashboard window: reuse and focus it if it already exists.
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    if (mainWindowRef.isMinimized()) {
+      mainWindowRef.restore();
+    }
+
+    mainWindowRef.focus();
+    return mainWindowRef;
+  }
+
+  const mainWindow = await createAppWindow();
+  mainWindowRef = mainWindow;
+  mainWindow.on("closed", () => {
+    if (mainWindowRef === mainWindow) {
+      mainWindowRef = null;
+    }
+  });
+
+  return mainWindow;
+}
+
+async function createLoginWindow() {
+  const title = "Connexion - Grossiste ERP";
+
+  const loginWindow = new BrowserWindow({
+    title,
+    width: 480,
+    height: 720,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    center: true,
+    backgroundColor: "#f8f5ef",
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  loginWindowRef = loginWindow;
+  loginWindow.on("closed", () => {
+    if (loginWindowRef === loginWindow) {
+      loginWindowRef = null;
+    }
+  });
+
+  loginWindow.on("page-title-updated", (event) => {
+    event.preventDefault();
+  });
+
+  loginWindow.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  loginWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+    console.error("Login renderer failed to load", { errorCode, errorDescription, validatedURL });
+
+    // If the renderer could not load, show the window so the user is not left with nothing.
+    if (!loginWindowDecisionMade && !loginWindow.isDestroyed()) {
+      loginWindowDecisionMade = true;
+      loginWindow.show();
+    }
+  });
+
+  loginWindow.webContents.on("render-process-gone", (_event, details) => {
+    console.error("Login renderer process gone", details);
+  });
+
+  loginWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+    if (level >= 2) {
+      console.error(`[renderer:${level}] ${message} (${sourceId}:${line})`);
+    }
+  });
+
+  const rendererEntry = getRendererEntry();
+  let target = rendererEntry.value;
+
+  try {
+    if (rendererEntry.mode === "url") {
+      const url = new URL(rendererEntry.value);
+      url.searchParams.set("window", "login");
+      target = url.toString();
+      await loginWindow.loadURL(target);
+    } else {
+      target = rendererEntry.value;
+      await loginWindow.loadFile(rendererEntry.value, { query: { window: "login" } });
+    }
+  } catch (error) {
+    console.error("Login window load failed", error);
+    await loginWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(createRendererFallbackHtml(title, target, error))}`);
+  }
+
+  return loginWindow;
 }
 
 async function createPrintWindow(html: string, title: string) {
@@ -437,6 +531,25 @@ ipcMain.handle("desktop:open-section-window", async (_event, section: string, qu
   await createAppWindow(section, query);
 });
 
+ipcMain.handle("desktop:open-dashboard", async (event) => {
+  loginWindowDecisionMade = true;
+  await createMainWindow();
+
+  const senderWindow = BrowserWindow.fromWebContents(event.sender);
+
+  if (senderWindow && !senderWindow.isDestroyed()) {
+    senderWindow.close();
+  }
+});
+
+ipcMain.handle("desktop:show-login-window", () => {
+  loginWindowDecisionMade = true;
+
+  if (loginWindowRef && !loginWindowRef.isDestroyed()) {
+    loginWindowRef.show();
+  }
+});
+
 ipcMain.handle("desktop:print-html", async (_event, payload: { html: string; title: string; landscape?: boolean; copies?: number }) => {
   const previewWindow = await createPrintWindow(payload.html, payload.title);
 
@@ -496,11 +609,19 @@ ipcMain.handle("desktop:export-pdf-html", async (_event, payload: { html: string
 
 app.whenReady().then(async () => {
   currentConfig = await loadConfig();
-  await createMainWindow();
+  await createLoginWindow();
+
+  // Safety net: if the renderer never decides (valid session -> dashboard, no session -> show login),
+  // reveal the login window so the user is never left with nothing.
+  setTimeout(() => {
+    if (!loginWindowDecisionMade && loginWindowRef && !loginWindowRef.isDestroyed()) {
+      loginWindowRef.show();
+    }
+  }, 8000);
 
   app.on("activate", async () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      await createMainWindow();
+      await createLoginWindow();
     }
   });
 });

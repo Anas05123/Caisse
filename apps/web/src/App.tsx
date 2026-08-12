@@ -1,10 +1,15 @@
 // @ts-nocheck
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, Fragment, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createApi, defaultApiBaseUrl } from "./api";
-import "./styles.css";
 
 const SESSION_KEY = "grossiste_session";
+const SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours: after this, login is required again
+
+interface StoredSessionPayload {
+  session: SessionState;
+  expiresAt: number;
+}
 
 const floatingWindowDefaults = {
   "document-editor": { x: 0, y: 0 },
@@ -547,53 +552,9 @@ function statusLabelFr(status: string): string {
   }
 }
 
-function metricIconFor(key: string): string {
-  switch (key) {
-    case "articles":
-    case "products":
-      return "products";
-    case "clients":
-      return "clients";
-    case "fournisseurs":
-    case "suppliers":
-      return "suppliers";
-    case "stock_faible":
-    case "low_stock":
-    case "stock":
-      return "package";
-    case "bl_en_attente":
-    case "pending_deliveries":
-    case "pendingDelivery":
-      return "documents";
-    case "documents_a_traiter":
-    case "documents_to_process":
-    case "documentsToProcess":
-      return "history";
-    default:
-      return "dashboard";
-  }
-}
-
 function dashboardMetricValue(metrics: Array<{ key: string; value: string }>, keys: string[], fallback: string | number = 0) {
   return metrics.find((metric) => keys.includes(metric.key))?.value ?? fallback;
 }
-
-const dashboardOperationalMetricKeys = new Set([
-  "articles",
-  "products",
-  "clients",
-  "fournisseurs",
-  "suppliers",
-  "stock_faible",
-  "low_stock",
-  "lowStock",
-  "bl_en_attente",
-  "pending_deliveries",
-  "pendingDelivery",
-  "documents_a_traiter",
-  "documents_to_process",
-  "documentsToProcess",
-]);
 
 const caisseQuickActions: Array<{ key: string; section: Section; title: string; icon: string }> = [
   { key: "new-article", section: "products", title: "Nouvel article", icon: "products" },
@@ -632,6 +593,10 @@ function Icon(props: { name: string }) {
       return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="11" cy="11" r="6" /><path {...common} d="m20 20-4.2-4.2" /></svg>;
     case "barcode":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 6v12M8 6v12M12 6v12M15 6v12M18 6v12" /><path {...common} d="M4 18h16" /></svg>;
+    case "paperclip":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14.5 6" /></svg>;
+    case "message":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 5h16v11H9l-5 4z" /><path {...common} d="M8 9h8M8 12h5" /></svg>;
     case "import":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M12 4v10" /><path {...common} d="m8 10 4 4 4-4" /><path {...common} d="M5 19h14" /></svg>;
     case "prev":
@@ -702,6 +667,8 @@ function Icon(props: { name: string }) {
       return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="9" cy="8" r="3" /><path {...common} d="M3 19a6 6 0 0 1 12 0" /><path {...common} d="M17 8h4M19 6v4" /></svg>;
     case "notifications":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path {...common} d="M10 21h4" /></svg>;
+    case "logout":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M10 17v2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-8a1 1 0 0 0-1 1v2" /><path {...common} d="M15 12H3" /><path {...common} d="m6 9-3 3 3 3" /></svg>;
     case "chevron-left":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m15 18-6-6 6-6" /></svg>;
     case "chevron-right":
@@ -745,7 +712,25 @@ function ToggleField(props: { label: string; value: boolean; onChange: (value: b
 function readStoredSession(): SessionState | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as SessionState) : null;
+
+    if (!raw) {
+      return null;
+    }
+
+    const parsed = JSON.parse(raw) as StoredSessionPayload | SessionState;
+
+    // Sessions stored before the expiry feature (plain { token, user } payload) are not trusted.
+    if (!parsed || typeof parsed !== "object" || !("session" in parsed) || typeof parsed.expiresAt !== "number") {
+      localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+
+    if (Date.now() >= parsed.expiresAt) {
+      localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+
+    return parsed.session;
   } catch {
     return null;
   }
@@ -757,215 +742,587 @@ function writeStoredSession(session: SessionState | null) {
     return;
   }
 
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  const payload: StoredSessionPayload = {
+    session,
+    expiresAt: Date.now() + SESSION_MAX_AGE_MS,
+  };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+}
+
+function readIsLoginWindow(): boolean {
+  return new URLSearchParams(window.location.search).get("window") === "login";
+}
+
+function ProductEditor(props: {
+  product: ProductRecord | null;
+  isProductReadOnlyView: boolean;
+  categories: CategoryRecord[];
+  suppliers: SupplierRecord[];
+  warehouses: WarehouseRecord[];
+  stockLevels: StockLevelRecord[];
+  api: ReturnType<typeof createApi>;
+  mutate: (work: () => Promise<void>, nextMessage: string) => Promise<void>;
+  openProductEditor: (product?: ProductRecord) => void;
+  closeProductEditor: () => void;
+  floatingStyle: CSSProperties;
+  onPanelMouseDown: () => void;
+  onHeaderMouseDown: (event: ReactMouseEvent<HTMLElement>) => void;
+  onError: (message: string) => void;
+}) {
+  const {
+    product,
+    isProductReadOnlyView,
+    categories,
+    suppliers,
+    warehouses,
+    stockLevels,
+    api,
+    mutate,
+    openProductEditor,
+    closeProductEditor,
+    floatingStyle,
+    onPanelMouseDown,
+    onHeaderMouseDown,
+    onError,
+  } = props;
+  const [productForm, setProductForm] = useState(() => (product ? mapProductToForm(product) : { ...emptyProduct }));
+  const [productFormErrors, setProductFormErrors] = useState<Partial<Record<keyof typeof emptyProduct, string>>>({});
+  const [productTab, setProductTab] = useState<"tarifs" | "complement" | "notes" | "fournisseurs" | "champs" | "fichiers" | "historique" | "commentaires">("tarifs");
+  const [productRemiseAchatMode, setProductRemiseAchatMode] = useState<"prix_fixe" | "taux_plafond" | "grille" | "par_fournisseur">("prix_fixe");
+  const [productRemiseVenteMode, setProductRemiseVenteMode] = useState<"prix_fixe" | "taux_plafond" | "grille" | "par_client">("prix_fixe");
+  const editingProductId = product?.id ?? null;
+  const currentEditingProduct = product;
+  const currentEditingProductCategoryName = productForm.categoryId
+    ? categories.find((item) => item.id === productForm.categoryId)?.name ?? "-"
+    : "-";
+  const currentProductStockLevels = currentEditingProduct
+    ? stockLevels.filter((item) => item.productId === currentEditingProduct.id)
+    : [];
+  const currentProductReserved = currentProductStockLevels.reduce((sum, item) => sum + (item.reservedQuantity || 0), 0);
+  const currentProductTotalStock = currentEditingProduct?.totalStock ?? 0;
+  const currentProductAvailable = Math.max(0, currentProductTotalStock - currentProductReserved);
+  const currentProductDefaultWarehouse = warehouses.length > 0 ? warehouses[0]?.name : "-";
+
+  function validateProductForm() {
+    const errors = {};
+    const code = productForm.code.trim();
+    const name = productForm.name.trim();
+    if (!code) {
+      errors.code = "Le code article est obligatoire.";
+    } else if (code.length > 32) {
+      errors.code = "Le code article ne peut pas depasser 32 caracteres.";
+    }
+    if (!name) {
+      errors.name = "La designation est obligatoire.";
+    } else if (name.length < 2) {
+      errors.name = "La designation est trop courte.";
+    }
+    if (!productForm.categoryId) {
+      errors.categoryId = "Veuillez choisir une categorie.";
+    }
+    const purchasePrice = Number(productForm.purchasePrice);
+    const wholesalePrice = Number(productForm.wholesalePrice);
+    const retailPrice = Number(productForm.retailPrice);
+    const reorderPoint = Number(productForm.reorderPoint);
+    const taxRate = Number(productForm.taxRate);
+    if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
+      errors.purchasePrice = "Le prix d'achat doit etre positif.";
+    }
+    if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) {
+      errors.wholesalePrice = "Le prix de vente doit etre positif.";
+    }
+    if (!Number.isFinite(retailPrice) || retailPrice < 0) {
+      errors.retailPrice = "Le prix detail doit etre positif.";
+    }
+    if (!Number.isFinite(reorderPoint) || reorderPoint < 0) {
+      errors.reorderPoint = "Le stock minimum doit etre positif.";
+    }
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      errors.taxRate = "La TVA doit etre comprise entre 0 et 100.";
+    }
+    if (Number.isFinite(wholesalePrice) && Number.isFinite(purchasePrice) && wholesalePrice > 0 && purchasePrice > wholesalePrice) {
+      errors.wholesalePrice = "Le prix de vente est inferieur au prix d'achat.";
+    }
+    return errors;
+  }
+
+  async function saveProductForm() {
+    const fieldErrors = validateProductForm();
+    setProductFormErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) {
+      onError("Veuillez corriger les champs surlignes avant d'enregistrer.");
+      return;
+    }
+    const payload = {
+      ...productForm,
+      code: productForm.code.trim(),
+      name: productForm.name.trim(),
+      barcode: productForm.barcode.trim() || null,
+      description: productForm.description.trim() || null,
+      packagingFormat: productForm.packagingFormat.trim() || null,
+      purchasePrice: Number(productForm.purchasePrice),
+      wholesalePrice: Number(productForm.wholesalePrice),
+      retailPrice: Number(productForm.retailPrice),
+      reorderPoint: Number(productForm.reorderPoint),
+      taxRate: Number(productForm.taxRate)
+    };
+    editingProductId ? await api.updateProduct(editingProductId, payload) : await api.createProduct(payload);
+    closeProductEditor();
+  }
+
+  const summaryCardsJsx = useMemo(() => (<div className="product-summary-cards"><div className="product-summary-card"><span className="product-summary-icon"><Icon name="products" /></span><span>Code</span><strong>{productForm.code || "\u2014"}</strong></div><div className="product-summary-card"><span className="product-summary-icon"><Icon name="barcode" /></span><span>Code-barres</span><strong>{productForm.barcode || "\u2014"}</strong></div><div className="product-summary-card"><span className="product-summary-icon"><Icon name="payments" /></span><span>Prix Vente</span><strong>{money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div><div className="product-summary-card"><span className="product-summary-icon"><Icon name="tax" /></span><span>TVA</span><strong>{Number(productForm.taxRate || 0)}%</strong></div></div>), [productForm.code, productForm.barcode, productForm.wholesalePrice, productForm.taxRate]);
+
+const tabStripJsx = useMemo(() => (<div className="product-tab-strip" role="tablist"><button type="button" className={productTab === "tarifs" ? "active" : ""} onClick={() => setProductTab("tarifs")}><Icon name="tax" /><span>Tarifs</span></button><button type="button" className={productTab === "complement" ? "active" : ""} onClick={() => setProductTab("complement")}><Icon name="add-line" /><span>Complement</span></button><button type="button" className={productTab === "notes" ? "active" : ""} onClick={() => setProductTab("notes")}><Icon name="documents" /><span>Notes</span></button><button type="button" className={productTab === "fournisseurs" ? "active" : ""} onClick={() => setProductTab("fournisseurs")}><Icon name="suppliers" /><span>Fournisseurs</span></button><button type="button" className={productTab === "champs" ? "active" : ""} onClick={() => setProductTab("champs")}><Icon name="edit" /><span>Champs libres</span></button><button type="button" className={productTab === "fichiers" ? "active" : ""} onClick={() => setProductTab("fichiers")}><Icon name="paperclip" /><span>Fichiers</span></button><button type="button" className={productTab === "historique" ? "active" : ""} onClick={() => setProductTab("historique")}><Icon name="history" /><span>Historique</span></button><button type="button" className={productTab === "commentaires" ? "active" : ""} onClick={() => setProductTab("commentaires")}><Icon name="message" /><span>Commentaires</span></button></div>), [productTab]);
+
+const tabContentJsx = useMemo(() => (<div className="product-tab-content">{productTab === "tarifs" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><div className="product-tarif-workspace"><div className="product-tarif-main"><div className="product-tarif-sections"><div className="product-tarif-section"><h4 className="product-tarif-section-title">Prix d'achat</h4><div className="product-tarif-grid"><label className={`field compact-field ${productFormErrors.purchasePrice ? "has-error" : ""}`}><span>{"Prix A HT "}<em className="required-marker" aria-hidden="true">*</em></span><input type="number" min="0" step="0.001" value={productForm.purchasePrice} onChange={event => {
+                  setProductForm(prev => ({
+                    ...prev,
+                    purchasePrice: event.target.value
+                  }));
+                  if (productFormErrors.purchasePrice) setProductFormErrors({
+                    ...productFormErrors,
+                    purchasePrice: void 0
+                  });
+                }} />{productFormErrors.purchasePrice ? <small className="field-error">{productFormErrors.purchasePrice}</small> : null}</label><label className="field compact-field"><span>Prix A 2 HT</span><input readOnly={true} value="\u2014" title="Non pris en charge" /></label><label className="field compact-field"><span>Prix A 3 HT</span><input readOnly={true} value="\u2014" title="Non pris en charge" /></label><label className="field compact-field"><span>PMP</span><input readOnly={true} value="\u2014" title="Non pris en charge" /></label><label className="field compact-field"><span>Fodec</span><input readOnly={true} value="\u2014" title="Non pris en charge" /></label><label className="field compact-field"><span>TVA Achat (%)</span><input readOnly={true} value={Number(productForm.taxRate || 0)} /></label><label className="field compact-field"><span>Prix A TTC</span><input readOnly={true} value={money(Number(productForm.purchasePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label><label className="field compact-field"><span>Prix A 2 TTC</span><input readOnly={true} value="\u2014" title="Non pris en charge" /></label><label className="field compact-field"><span>Prix A 3 TTC</span><input readOnly={true} value="\u2014" title="Non pris en charge" /></label></div></div><div className="product-tarif-section"><h4 className="product-tarif-section-title">Prix de vente</h4><div className="product-tarif-grid"><label className={`field compact-field ${productFormErrors.wholesalePrice ? "has-error" : ""}`}><span>{"Prix Vente HT (grossiste) "}<em className="required-marker" aria-hidden="true">*</em></span><input type="number" min="0" step="0.001" value={productForm.wholesalePrice} onChange={event => {
+                  setProductForm(prev => ({
+                    ...prev,
+                    wholesalePrice: event.target.value
+                  }));
+                  if (productFormErrors.wholesalePrice) setProductFormErrors({
+                    ...productFormErrors,
+                    wholesalePrice: void 0
+                  });
+                }} />{productFormErrors.wholesalePrice ? <small className="field-error">{productFormErrors.wholesalePrice}</small> : null}</label><label className={`field compact-field ${productFormErrors.retailPrice ? "has-error" : ""}`}><span>Prix Retail (detail)</span><input type="number" min="0" step="0.001" value={productForm.retailPrice} onChange={event => {
+                  setProductForm(prev => ({
+                    ...prev,
+                    retailPrice: event.target.value
+                  }));
+                  if (productFormErrors.retailPrice) setProductFormErrors({
+                    ...productFormErrors,
+                    retailPrice: void 0
+                  });
+                }} />{productFormErrors.retailPrice ? <small className="field-error">{productFormErrors.retailPrice}</small> : null}</label><label className={`field compact-field ${productFormErrors.taxRate ? "has-error" : ""}`}><span>TVA Vente (%)</span><input type="number" min="0" max="100" step="0.01" value={productForm.taxRate} onChange={event => {
+                  setProductForm(prev => ({
+                    ...prev,
+                    taxRate: event.target.value
+                  }));
+                  if (productFormErrors.taxRate) setProductFormErrors({
+                    ...productFormErrors,
+                    taxRate: void 0
+                  });
+                }} />{productFormErrors.taxRate ? <small className="field-error">{productFormErrors.taxRate}</small> : null}</label><label className={`field compact-field ${productFormErrors.reorderPoint ? "has-error" : ""}`}><span>{"Seuil alerte "}<em className="required-marker" aria-hidden="true">*</em></span><input type="number" min="0" step="1" value={productForm.reorderPoint} onChange={event => {
+                  setProductForm(prev => ({
+                    ...prev,
+                    reorderPoint: event.target.value
+                  }));
+                  if (productFormErrors.reorderPoint) setProductFormErrors({
+                    ...productFormErrors,
+                    reorderPoint: void 0
+                  });
+                }} />{productFormErrors.reorderPoint ? <small className="field-error">{productFormErrors.reorderPoint}</small> : null}</label></div></div></div><div className="product-pricing-columns"><div className="product-pricing-column"><h4 className="product-tarif-section-title">Normal (grossiste)</h4><div className="product-pricing-row"><span>Base calcul</span><strong>Prix achat</strong></div><div className="product-pricing-row"><span>Prix achat</span><strong>{money(Number(productForm.purchasePrice || 0))}</strong></div><div className="product-pricing-row"><span>Marge %</span><strong>{Number(productForm.wholesalePrice || 0) > 0 ? `${Math.max((Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.wholesalePrice || 1), 1) * 100, 0).toFixed(2)} %` : "0 %"}</strong></div><div className="product-pricing-row"><span>Marge</span><strong>{money(Math.max(Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0), 0))}</strong></div><div className="product-pricing-row"><span>Prix V.H</span><strong>{money(Number(productForm.wholesalePrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix Vente</span><strong>{money(Number(productForm.wholesalePrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix V TTC</span><strong>{money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div></div><div className="product-pricing-column"><h4 className="product-tarif-section-title">Revendeur (detail)</h4><div className="product-pricing-row"><span>Base calcul</span><strong>Prix achat</strong></div><div className="product-pricing-row"><span>Prix achat</span><strong>{money(Number(productForm.purchasePrice || 0))}</strong></div><div className="product-pricing-row"><span>Marge %</span><strong>{Number(productForm.retailPrice || 0) > 0 ? `${Math.max((Number(productForm.retailPrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.retailPrice || 1), 1) * 100, 0).toFixed(2)} %` : "0 %"}</strong></div><div className="product-pricing-row"><span>Marge</span><strong>{money(Math.max(Number(productForm.retailPrice || 0) - Number(productForm.purchasePrice || 0), 0))}</strong></div><div className="product-pricing-row"><span>Prix V.H</span><strong>{money(Number(productForm.retailPrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix Vente</span><strong>{money(Number(productForm.retailPrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix V TTC</span><strong>{money(Number(productForm.retailPrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div></div></div></div><div className="product-remise-side"><div className="product-remise-block"><h4 className="product-tarif-section-title">Remise achat</h4><label className="field compact-field"><span>Mode</span><select value={productRemiseAchatMode} onChange={event => setProductRemiseAchatMode(event.target.value)}><option value="prix_fixe">Prix fixe</option><option value="taux_plafond">Taux plafond</option><option value="grille">Grille de remise</option><option value="par_fournisseur">Par fournisseur</option></select></label>{productRemiseAchatMode === "prix_fixe" ? <label className="field compact-field"><span>Prix fixe (DT)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseAchatMode === "taux_plafond" ? <label className="field compact-field"><span>Taux plafond (%)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseAchatMode === "grille" ? <p className="product-card-empty">Grille de remise non configuree.</p> : null}{productRemiseAchatMode === "par_fournisseur" ? <p className="product-card-empty">Remise par fournisseur non configuree.</p> : null}<p className="product-note-meta">Non persistee dans la base actuelle.</p></div><div className="product-remise-block"><h4 className="product-tarif-section-title">Remise vente</h4><label className="field compact-field"><span>Mode</span><select value={productRemiseVenteMode} onChange={event => setProductRemiseVenteMode(event.target.value)}><option value="prix_fixe">Prix fixe</option><option value="taux_plafond">Taux plafond</option><option value="grille">Grille de remise</option><option value="par_client">Par client</option></select></label>{productRemiseVenteMode === "prix_fixe" ? <label className="field compact-field"><span>Prix fixe (DT)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseVenteMode === "taux_plafond" ? <label className="field compact-field"><span>Taux plafond (%)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseVenteMode === "grille" ? <p className="product-card-empty">Grille de remise non configuree.</p> : null}{productRemiseVenteMode === "par_client" ? <p className="product-card-empty">Remise par client non configuree.</p> : null}<p className="product-note-meta">Non persistee dans la base actuelle.</p></div></div></div></fieldset> : null}{productTab === "complement" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><div className="product-complement-grid"><label className="field compact-field"><span>Marque</span><input value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label><label className="field compact-field"><span>Pays d'origine</span><input value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label><label className="field compact-field"><span>Code douane</span><input value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label><label className="field compact-field"><span>Poids (KG)</span><input type="number" min="0" step="0.001" value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label></div><p className="product-note-meta">Champs non persistes dans la base actuelle.</p></fieldset> : null}{productTab === "notes" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><label className="field compact-field product-notes-panel"><span>Description / notes</span><textarea rows={3} value={productForm.description} onChange={event => setProductForm(prev => ({
+        ...prev,
+        description: event.target.value
+      }))} /></label>{currentEditingProduct ? <p className="product-note-meta">{"Cree le "}{new Date(currentEditingProduct.createdAt).toLocaleDateString("fr-FR")}{currentEditingProduct.updatedAt ? ` - Modifie le ${new Date(currentEditingProduct.updatedAt).toLocaleDateString("fr-FR")}` : ""}</p> : null}</fieldset> : null}{productTab === "fournisseurs" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>{suppliers.length > 0 ? <Fragment><ul className="product-supplier-list">{suppliers.slice(0, 10).map(item => <li key={item.id}><span className="product-supplier-name">{item.name}</span><span className="product-supplier-ref">{item.code || "-"}</span></li>)}</ul>{suppliers.length > 10 ? <p className="product-note-meta">{"\u2026 et "}{suppliers.length - 10}{" autres fournisseurs."}</p> : null}</Fragment> : <p className="product-card-empty">Aucun fournisseur lie a cet article.</p>}</fieldset> : null}{productTab === "champs" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><div className="product-champs-grid"><div className="product-champ-row"><span>Couleur</span><strong>—</strong></div><div className="product-champ-row"><span>Capacite</span><strong>—</strong></div><div className="product-champ-row"><span>Materiau</span><strong>—</strong></div><div className="product-champ-row"><span>Norme</span><strong>—</strong></div></div><p className="product-note-meta">Champs libres non persistes dans la base actuelle.</p></fieldset> : null}{productTab === "fichiers" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><p className="product-card-empty">Aucun fichier joint.</p><button className="product-add-file" type="button" title="Ajout de fichier bientot disponible">+ Ajouter un fichier</button></fieldset> : null}{productTab === "historique" ? currentEditingProduct ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><ul className="product-history-list"><li><span className="product-history-action">Article cree</span><span className="product-history-value">{currentEditingProduct.code || "-"}</span><span className="product-history-meta">{new Date(currentEditingProduct.createdAt).toLocaleString("fr-FR")}</span></li>{currentEditingProduct.updatedAt && new Date(currentEditingProduct.updatedAt).getTime() !== new Date(currentEditingProduct.createdAt).getTime() ? <li><span className="product-history-action">Article modifie</span><span className="product-history-value">{currentEditingProduct.code || "-"}</span><span className="product-history-meta">{new Date(currentEditingProduct.updatedAt).toLocaleString("fr-FR")}</span></li> : null}</ul><p className="product-note-meta">Historique detaille non disponible dans la base actuelle.</p></fieldset> : <div className="product-tab-empty">Nouvel article - aucun historique.</div> : null}{productTab === "commentaires" ? <div className="product-tab-empty">Aucun commentaire.</div> : null}</div>), [productTab, isProductReadOnlyView, productFormErrors, suppliers, currentEditingProduct, productRemiseAchatMode, productRemiseVenteMode, productForm.description, productForm.purchasePrice, productForm.reorderPoint, productForm.retailPrice, productForm.taxRate, productForm.wholesalePrice]);
+
+const infoSidebarJsx = useMemo(() => (<div className="product-col-right"><div className="product-side-card product-barcode-card"><span className="product-card-title">Code-barres</span><div className="product-barcode-graphic" aria-hidden="true" /><span className="product-barcode-number">{productForm.barcode || "-"}</span></div><div className="product-side-card product-image-card"><span className="product-card-title">Image produit</span><div className="product-image-placeholder">{productForm.code ? productForm.code.slice(0, 6) : "ARTICLE"}</div></div><div className="product-side-card product-stock-card"><span className="product-card-title">Informations stock</span><div className="product-side-row"><span>Stock depot</span><strong>{currentProductTotalStock}</strong></div><div className="product-side-row"><span>Reserve</span><strong>{currentProductReserved}</strong></div><div className="product-side-row"><span>Disponible</span><strong>{currentProductAvailable}</strong></div><div className="product-side-row"><span>TVA Achat</span><strong>{productForm.taxRate || 0}%</strong></div></div><div className="product-side-card product-classification-card"><span className="product-card-title">Classification</span><div className="product-side-row"><span>G. Famille</span><strong>{currentEditingProductCategoryName}</strong></div><div className="product-side-row"><span>Famille</span><strong>{currentEditingProductCategoryName}</strong></div><div className="product-side-row"><span>S. Famille</span><strong>-</strong></div><label className="checkbox-field compact-checkbox"><input type="checkbox" checked={!productForm.isActive} onChange={event => setProductForm(prev => ({
+        ...prev,
+        isActive: !event.target.checked
+      }))} /><span>Bloque</span></label></div></div>), [productForm.barcode, productForm.code, productForm.isActive, productForm.taxRate, currentProductTotalStock, currentProductReserved, currentProductAvailable, currentEditingProductCategoryName]);
+
+return (
+    <section className="route-page-shell"><div className={`route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel product-editor-window ${isProductReadOnlyView ? "read-only-editor-window" : ""}`} style={floatingStyle} onMouseDown={onPanelMouseDown}><div className="modal-header floating-window-header" onMouseDown={event => onHeaderMouseDown(event)}><div className="product-header-brand"><span className="product-header-icon"><Icon name="products" /></span><div><p className="eyebrow">Produit</p><h3>{isProductReadOnlyView ? `Fiche article ${productForm.code || ""}` : editingProductId ? `Modif article ${productForm.code || ""}` : "Nv Article"}</h3></div></div><button className="toolbar-icon" type="button" onClick={closeProductEditor}><Icon name="close" /></button></div><div className="record-toolbar"><button className="product-toolbar-action" type="button" title="Nouveau article" onClick={() => openProductEditor()}><Icon name="new" /><span>Nouveau</span></button>{isProductReadOnlyView ? <button className="product-toolbar-action" type="button" title="Modifier article" onClick={() => {
+            if (product) {
+              openProductEditor(product);
+            }
+          }}><Icon name="edit" /><span>Modifier</span></button> : <button className="product-toolbar-save" type="button" title="Enregistrer article" onClick={() => void mutate(() => saveProductForm(), "Article enregistre", ["products", "categories", "dashboard"])}><Icon name="save" /><span>Enregistrer</span></button>}<div className="record-toolbar-title">{isProductReadOnlyView ? "Consultation article" : "Fiche article"}</div><button className="product-more-actions" type="button" title="Plus d'actions"><span>plus d'actions</span><Icon name="chevron-down" /></button></div><div className="product-editor-body">{isProductReadOnlyView ? <div className="read-only-banner">Mode consultation. Utilisez Modifier pour changer cette fiche article.</div> : null}{summaryCardsJsx}<div className="product-layout"><div className="product-col-main"><div className="product-identity-grid"><label className={`field compact-field product-field-primary ${productFormErrors.code ? "has-error" : ""}`}><span>{"Code "}<em className="required-marker" aria-hidden="true">*</em></span><input value={productForm.code} onChange={event => {
+                    setProductForm({
+                      ...productForm,
+                      code: event.target.value
+                    });
+                    if (productFormErrors.code) setProductFormErrors({
+                      ...productFormErrors,
+                      code: void 0
+                    });
+                  }} />{productFormErrors.code ? <small className="field-error">{productFormErrors.code}</small> : null}</label><label className={`field compact-field product-field-primary field-span-4 ${productFormErrors.name ? "has-error" : ""}`}><span>{"Designation "}<em className="required-marker" aria-hidden="true">*</em></span><input value={productForm.name} onChange={event => {
+                    setProductForm({
+                      ...productForm,
+                      name: event.target.value
+                    });
+                    if (productFormErrors.name) setProductFormErrors({
+                      ...productFormErrors,
+                      name: void 0
+                    });
+                  }} />{productFormErrors.name ? <small className="field-error">{productFormErrors.name}</small> : null}</label><label className="field compact-field"><span>Nature</span><select value="BIEN" onChange={() => void 0}><option value="BIEN">Bien</option><option value="SERVICE">Service</option></select></label><label className={`field compact-field ${productFormErrors.categoryId ? "has-error" : ""}`}><span>{"G. Famille "}<em className="required-marker" aria-hidden="true">*</em></span><select value={productForm.categoryId} onChange={event => {
+                    setProductForm({
+                      ...productForm,
+                      categoryId: event.target.value
+                    });
+                    if (productFormErrors.categoryId) setProductFormErrors({
+                      ...productFormErrors,
+                      categoryId: void 0
+                    });
+                  }}><option value="">Choisir</option>{categories.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select>{productFormErrors.categoryId ? <small className="field-error">{productFormErrors.categoryId}</small> : null}</label><div className="product-readonly-value"><span>Famille</span><strong>{currentEditingProductCategoryName}</strong></div><div className="product-readonly-value"><span>S. Famille</span><strong>-</strong></div><label className="field compact-field"><span>Unite</span><input value={productForm.unitLabel} onChange={event => setProductForm({
+                    ...productForm,
+                    unitLabel: event.target.value
+                  })} /></label><label className="field compact-field"><span>Conditionnement</span><input value={productForm.packagingFormat} onChange={event => setProductForm({
+                    ...productForm,
+                    packagingFormat: event.target.value
+                  })} /></label><label className="field compact-field"><span>Code-barres</span><input value={productForm.barcode} onChange={event => setProductForm({
+                    ...productForm,
+                    barcode: event.target.value
+                  })} /></label><div className="product-readonly-value"><span>Stock depot</span><strong>{currentProductTotalStock}</strong></div><div className="product-readonly-value"><span>Depot par defaut</span><strong>{currentProductDefaultWarehouse}</strong></div><div className="product-readonly-value"><span>Etat</span><strong>{productForm.isActive ? "Actif" : "Inactif"}</strong></div></div>{tabStripJsx}{tabContentJsx}</div>{infoSidebarJsx}</div><div className="form-actions"><button className="button secondary" type="button" onClick={closeProductEditor}>Fermer</button>{isProductReadOnlyView ? <button className="product-save-big" type="button" onClick={() => {
+              if (product) {
+                openProductEditor(product);
+              }
+            }}>Modifier</button> : <button className="product-save-big" type="button" onClick={() => void mutate(() => saveProductForm(), "Article enregistre", ["products", "categories", "dashboard"])}>Enregistrer</button>}</div></div></div></section>
+  );
 }
 
 function App() {
-  const [launchParams] = useState<LaunchParams>(() => readLaunchParamsFromLocation());
-  const initialRoute = useMemo<DashboardRoute>(() => {
+  const [launchParams] = useState(() => readLaunchParamsFromLocation());
+
+  const [isLoginWindow] = useState(() => readIsLoginWindow());
+
+  const initialRoute = useMemo(() => {
     if (launchParams.standalone && launchParams.view !== "overview") {
       return {
         section: launchParams.section,
         view: launchParams.view,
         entityId: launchParams.entityId ?? launchParams.documentId,
-        documentType: launchParams.documentType,
+        documentType: launchParams.documentType
       };
     }
-
     if (window.location.hash) {
       return readDashboardRouteFromHash(launchParams.section);
     }
-
     if (launchParams.newDocument) {
       return {
         section: "documents",
         view: "new",
         entityId: null,
-        documentType: launchParams.documentType,
+        documentType: launchParams.documentType
       };
     }
-
     if (launchParams.documentId) {
       return {
         section: "documents",
         view: launchParams.mode === "edit" ? "edit" : "view",
         entityId: launchParams.documentId,
-        documentType: null,
+        documentType: null
       };
     }
-
     return {
       section: launchParams.section,
       view: "overview",
       entityId: null,
-      documentType: null,
+      documentType: null
     };
   }, [launchParams]);
+
   const [runtime, setRuntime] = useState(defaultRuntime);
-  const [session, setSession] = useState<SessionState | null>(null);
+
+  const [session, setSession] = useState(null);
+
   const [loading, setLoading] = useState(true);
+
   const [authLoading, setAuthLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+
+  const [error, setError] = useState(null);
+
+  const [message, setMessage] = useState(null);
+
   const [serverUrl, setServerUrl] = useState(defaultApiBaseUrl);
+
   const [now, setNow] = useState(() => new Date());
-  const [route, setRoute] = useState<DashboardRoute>(initialRoute);
+
+  const [route, setRoute] = useState(initialRoute);
+
   const [search, setSearch] = useState("");
+
+  const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+
+  const [productStatusFilter, setProductStatusFilter] = useState("all");
+
+  const [productStockFilter, setProductStockFilter] = useState("all");
+
+  const [productSortKey, setProductSortKey] = useState("code");
+
+  const [productSortDir, setProductSortDir] = useState("asc");
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [registryPages, setRegistryPages] = useState<Record<string, number>>({});
+
+  const [registryPages, setRegistryPages] = useState({});
+
   const [loginEmail, setLoginEmail] = useState("admin@grossiste.local");
+
   const [loginPassword, setLoginPassword] = useState("55");
 
-  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
-  const [accountingReport, setAccountingReport] = useState<AccountingReportRecord | null>(null);
-  const [salesReport, setSalesReport] = useState<SalesReportRecord | null>(null);
-  const [purchaseReport, setPurchaseReport] = useState<PurchaseReportRecord | null>(null);
-  const [paymentReport, setPaymentReport] = useState<PaymentReportRecord | null>(null);
-  const [balanceReport, setBalanceReport] = useState<BalanceReportRecord | null>(null);
-  const [businessDocuments, setBusinessDocuments] = useState<BusinessDocumentRecord[]>([]);
-  const [accountLedger, setAccountLedger] = useState<AccountLedgerEntryRecord[]>([]);
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([]);
-  const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceRecord[]>([]);
-  const [salesInvoices, setSalesInvoices] = useState<SalesInvoiceRecord[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [roles, setRoles] = useState<RoleRecord[]>([]);
-  const [users, setUsers] = useState<UserRecord[]>([]);
-  const [clients, setClients] = useState<ClientRecord[]>([]);
-  const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
-  const [categories, setCategories] = useState<CategoryRecord[]>([]);
-  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
-  const [products, setProducts] = useState<ProductRecord[]>([]);
-  const [stockLevels, setStockLevels] = useState<StockLevelRecord[]>([]);
-  const [stockMovements, setStockMovements] = useState<StockMovementRecord[]>([]);
-  const [companyProfile, setCompanyProfile] = useState<CompanyProfileRecord | null>(null);
-  const [fiscalSettings, setFiscalSettings] = useState<FiscalSettingsRecord | null>(null);
+  const [dashboard, setDashboard] = useState(null);
+
+  const [accountingReport, setAccountingReport] = useState(null);
+
+  const [salesReport, setSalesReport] = useState(null);
+
+  const [purchaseReport, setPurchaseReport] = useState(null);
+
+  const [paymentReport, setPaymentReport] = useState(null);
+
+  const [balanceReport, setBalanceReport] = useState(null);
+
+  const [businessDocuments, setBusinessDocuments] = useState([]);
+
+  const [accountLedger, setAccountLedger] = useState([]);
+
+  const [paymentMethods, setPaymentMethods] = useState([]);
+
+  const [purchaseInvoices, setPurchaseInvoices] = useState([]);
+
+  const [salesInvoices, setSalesInvoices] = useState([]);
+
+  const [payments, setPayments] = useState([]);
+
+  const [roles, setRoles] = useState([]);
+
+  const [users, setUsers] = useState([]);
+
+  const [clients, setClients] = useState([]);
+
+  const [suppliers, setSuppliers] = useState([]);
+
+  const [categories, setCategories] = useState([]);
+
+  const [warehouses, setWarehouses] = useState([]);
+
+  const [products, setProducts] = useState([]);
+
+  const [stockLevels, setStockLevels] = useState([]);
+
+  const [stockMovements, setStockMovements] = useState([]);
+
+  const [companyProfile, setCompanyProfile] = useState(null);
+
+  const [fiscalSettings, setFiscalSettings] = useState(null);
 
   const [clientForm, setClientForm] = useState(createEmptyClient);
-  const [clientTab, setClientTab] = useState<"details" | "contact" | "remise" | "champs" | "fichiers" | "historique" | "comment">("details");
+
+  const [clientTab, setClientTab] = useState("details");
+
   const [showClientEditor, setShowClientEditor] = useState(false);
+
   const [showClientDetails, setShowClientDetails] = useState(false);
-  const [clientWorkspaceId, setClientWorkspaceId] = useState<string | null>(null);
+
+  const [clientWorkspaceId, setClientWorkspaceId] = useState(null);
+
   const [productImportOpen, setProductImportOpen] = useState(false);
-  const [productImportRows, setProductImportRows] = useState<Array<{
-    code: string;
-    barcode: string;
-    name: string;
-    categoryCode: string;
-    categoryName: string;
-    purchasePrice: string;
-    wholesalePrice: string;
-    retailPrice: string;
-    taxRate: string;
-    reorderPoint: string;
-    unitLabel: string;
-    packagingFormat: string;
-    errors: string[];
-  }>>([]);
-  const [productImportResult, setProductImportResult] = useState<ProductImportResult | null>(null);
+
+  const [productImportRows, setProductImportRows] = useState([]);
+
+  const [productImportResult, setProductImportResult] = useState(null);
+
   const [supplierForm, setSupplierForm] = useState(emptySupplier);
+
   const [categoryForm, setCategoryForm] = useState(emptyCategory);
+
   const [warehouseForm, setWarehouseForm] = useState(emptyWarehouse);
+
   const [roleForm, setRoleForm] = useState(emptyRole);
+
   const [userForm, setUserForm] = useState(emptyUser);
-  const [productForm, setProductForm] = useState(emptyProduct);
-  const [productFormErrors, setProductFormErrors] = useState<Partial<Record<keyof typeof emptyProduct, string>>>({});
+
   const [adjustmentForm, setAdjustmentForm] = useState(emptyAdjustment);
+
   const [purchaseForm, setPurchaseForm] = useState(createPurchaseForm);
+
   const [salesForm, setSalesForm] = useState(createSalesForm);
+
   const [paymentForm, setPaymentForm] = useState(createPaymentForm);
+
   const [documentForm, setDocumentForm] = useState(() => createDocumentForm());
-  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
+
+  const [selectedDocumentId, setSelectedDocumentId] = useState(null);
+
   const [selectedDocumentLineIndex, setSelectedDocumentLineIndex] = useState(0);
+
   const [showDocumentEditor, setShowDocumentEditor] = useState(Boolean(launchParams.documentId || launchParams.newDocument));
+
   const [showDocumentHistory, setShowDocumentHistory] = useState(false);
+
   const [showDocumentChain, setShowDocumentChain] = useState(false);
+
   const [showDocumentLookup, setShowDocumentLookup] = useState(false);
+
   const [documentValidationUserId, setDocumentValidationUserId] = useState("");
+
   const [documentValidationPassword, setDocumentValidationPassword] = useState("");
+
   const [documentValidationLoading, setDocumentValidationLoading] = useState(false);
+
   const [documentEditAuthorized, setDocumentEditAuthorized] = useState(false);
-  const [documentAuthorizedByName, setDocumentAuthorizedByName] = useState<string | null>(null);
-  const [documentAuthorizedUserId, setDocumentAuthorizedUserId] = useState<string | null>(null);
-  const [documentAuthorizationToken, setDocumentAuthorizationToken] = useState<string | null>(null);
+
+  const [documentAuthorizedByName, setDocumentAuthorizedByName] = useState(null);
+
+  const [documentAuthorizedUserId, setDocumentAuthorizedUserId] = useState(null);
+
+  const [documentAuthorizationToken, setDocumentAuthorizationToken] = useState(null);
+
   const [showPrintPreview, setShowPrintPreview] = useState(false);
-  const [printPreviewSource, setPrintPreviewSource] = useState<PrintPreviewSource | null>(null);
-  const [pendingPurchasePreviewId, setPendingPurchasePreviewId] = useState<string | null>(null);
-  const [pendingSalesPreviewId, setPendingSalesPreviewId] = useState<string | null>(null);
-  const [deliveryNoteRegistry, setDeliveryNoteRegistry] = useState<DeliveryNoteRegistryResponse>({ items: [], totals: { count: 0, subtotal: 0, taxAmount: 0, totalAmount: 0 } });
-  const [deliveryNoteFilterForm, setDeliveryNoteFilterForm] = useState(createDeliveryNoteRegistryFilters);
-  const previousDocumentIdRef = useRef<string | null>(null);
-  const previousDocumentTypeRef = useRef(documentForm.type);
-  const [deliveryNoteFilters, setDeliveryNoteFilters] = useState(createDeliveryNoteRegistryFilters);
-  const [deliveryNoteSortField, setDeliveryNoteSortField] = useState<"documentNumber" | "issueDate" | "clientCode" | "clientName" | "subtotal" | "taxAmount" | "totalAmount" | "dueDate" | "warehouseName" | "status">("issueDate");
-  const [deliveryNoteSortDirection, setDeliveryNoteSortDirection] = useState<"asc" | "desc">("desc");
-  const [printPageIndex, setPrintPageIndex] = useState(0);
-  const [printCopies, setPrintCopies] = useState("1");
-  const [printOrientation, setPrintOrientation] = useState<"portrait" | "landscape">("portrait");
-  const [printZoom, setPrintZoom] = useState(1);
-  const [selectorModal, setSelectorModal] = useState<null | "client" | "supplier" | "warehouse" | "product" | "sales-client" | "sales-warehouse" | "sales-product" | "purchase-supplier" | "purchase-warehouse" | "purchase-product">(null);
-  const [selectorSearch, setSelectorSearch] = useState("");
-  const [floatingWindows, setFloatingWindows] = useState<Record<FloatingWindowId, FloatingWindowState>>({
-    "document-editor": { ...floatingWindowDefaults["document-editor"], z: 70 },
-    "client-editor": { ...floatingWindowDefaults["client-editor"], z: 71 },
-    "client-details": { ...floatingWindowDefaults["client-details"], z: 72 },
-    "supplier-editor": { ...floatingWindowDefaults["supplier-editor"], z: 73 },
-    "product-editor": { ...floatingWindowDefaults["product-editor"], z: 74 },
+
+  const [printPreviewSource, setPrintPreviewSource] = useState(null);
+
+  const [pendingPurchasePreviewId, setPendingPurchasePreviewId] = useState(null);
+
+  const [pendingSalesPreviewId, setPendingSalesPreviewId] = useState(null);
+
+  const [deliveryNoteRegistry, setDeliveryNoteRegistry] = useState({
+    items: [],
+    totals: {
+      count: 0,
+      subtotal: 0,
+      taxAmount: 0,
+      totalAmount: 0
+    }
   });
+
+  const [deliveryNoteFilterForm, setDeliveryNoteFilterForm] = useState(createDeliveryNoteRegistryFilters);
+
+  const previousDocumentIdRef = useRef(null);
+
+  const previousDocumentTypeRef = useRef(documentForm.type);
+
+  const [deliveryNoteFilters, setDeliveryNoteFilters] = useState(createDeliveryNoteRegistryFilters);
+
+  const [deliveryNoteSortField, setDeliveryNoteSortField] = useState("issueDate");
+
+  const [deliveryNoteSortDirection, setDeliveryNoteSortDirection] = useState("desc");
+
+  const [printPageIndex, setPrintPageIndex] = useState(0);
+
+  const [printCopies, setPrintCopies] = useState("1");
+
+  const [printOrientation, setPrintOrientation] = useState("portrait");
+
+  const [printZoom, setPrintZoom] = useState(1);
+
+  const [selectorModal, setSelectorModal] = useState(null);
+
+  const [selectorSearch, setSelectorSearch] = useState("");
+
+  const [floatingWindows, setFloatingWindows] = useState({
+    "document-editor": {
+      ...floatingWindowDefaults["document-editor"],
+      z: 70
+    },
+    "client-editor": {
+      ...floatingWindowDefaults["client-editor"],
+      z: 71
+    },
+    "client-details": {
+      ...floatingWindowDefaults["client-details"],
+      z: 72
+    },
+    "supplier-editor": {
+      ...floatingWindowDefaults["supplier-editor"],
+      z: 73
+    },
+    "product-editor": {
+      ...floatingWindowDefaults["product-editor"],
+      z: 74
+    }
+  });
+
   const [purchaseSelectedLineIndex, setPurchaseSelectedLineIndex] = useState(0);
+
   const [salesSelectedLineIndex, setSalesSelectedLineIndex] = useState(0);
-  const [purchaseSearchLineIndex, setPurchaseSearchLineIndex] = useState<number | null>(null);
-  const [salesSearchLineIndex, setSalesSearchLineIndex] = useState<number | null>(null);
-  const [productContextMenu, setProductContextMenu] = useState<{ productId: string; x: number; y: number } | null>(null);
-  const [clientContextMenu, setClientContextMenu] = useState<{ clientId: string; x: number; y: number } | null>(null);
-  const [supplierContextMenu, setSupplierContextMenu] = useState<{ supplierId: string; x: number; y: number } | null>(null);
-  const [documentContextMenu, setDocumentContextMenu] = useState<{ documentId: string; x: number; y: number } | null>(null);
-  const [purchaseContextMenu, setPurchaseContextMenu] = useState<{ invoiceId: string; x: number; y: number } | null>(null);
-  const [salesContextMenu, setSalesContextMenu] = useState<{ invoiceId: string; x: number; y: number } | null>(null);
-  const [paymentContextMenu, setPaymentContextMenu] = useState<{ paymentId: string; x: number; y: number } | null>(null);
-  const [stockContextMenu, setStockContextMenu] = useState<{ productId: string; warehouseId: string; x: number; y: number } | null>(null);
-  const [stockMovementContextMenu, setStockMovementContextMenu] = useState<{ movementId: string; x: number; y: number } | null>(null);
-  const [productHistoryProductId, setProductHistoryProductId] = useState<string | null>(null);
-  const [productStockAction, setProductStockAction] = useState<null | { productId: string; mode: "ADJUSTMENT_IN" | "ADJUSTMENT_OUT" }>(null);
-  const [productFamilyProductId, setProductFamilyProductId] = useState<string | null>(null);
-  const [documentSearchLineIndex, setDocumentSearchLineIndex] = useState<number | null>(null);
+
+  const [purchaseSearchLineIndex, setPurchaseSearchLineIndex] = useState(null);
+
+  const [salesSearchLineIndex, setSalesSearchLineIndex] = useState(null);
+
+  const [productContextMenu, setProductContextMenu] = useState(null);
+
+  const [clientContextMenu, setClientContextMenu] = useState(null);
+
+  const [supplierContextMenu, setSupplierContextMenu] = useState(null);
+
+  const [documentContextMenu, setDocumentContextMenu] = useState(null);
+
+  const [purchaseContextMenu, setPurchaseContextMenu] = useState(null);
+
+  const [salesContextMenu, setSalesContextMenu] = useState(null);
+
+  const [paymentContextMenu, setPaymentContextMenu] = useState(null);
+
+  const [stockContextMenu, setStockContextMenu] = useState(null);
+
+  const [stockMovementContextMenu, setStockMovementContextMenu] = useState(null);
+
+  const [productHistoryProductId, setProductHistoryProductId] = useState(null);
+
+  const [productStockAction, setProductStockAction] = useState(null);
+
+  const [productFamilyProductId, setProductFamilyProductId] = useState(null);
+
+  const [productFamilyCategoryId, setProductFamilyCategoryId] = useState(null);
+
+  const [documentSearchLineIndex, setDocumentSearchLineIndex] = useState(null);
+
   const [documentClientCode, setDocumentClientCode] = useState("");
+
   const [companyProfileForm, setCompanyProfileForm] = useState(emptyCompanyProfile);
+
   const [fiscalSettingsForm, setFiscalSettingsForm] = useState(emptyFiscalSettings);
 
-  const [editingClientId, setEditingClientId] = useState<string | null>(null);
-  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
-  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
-  const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
-  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
-  const [editingUserId, setEditingUserId] = useState<string | null>(null);
-  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [editingClientId, setEditingClientId] = useState(null);
+
+  const [editingSupplierId, setEditingSupplierId] = useState(null);
+
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+
+  const [editingWarehouseId, setEditingWarehouseId] = useState(null);
+
+  const [editingRoleId, setEditingRoleId] = useState(null);
+
+  const [editingUserId, setEditingUserId] = useState(null);
+
+  const [editingProductId, setEditingProductId] = useState(null);
+
   const [showSupplierEditor, setShowSupplierEditor] = useState(false);
+
   const [showProductEditor, setShowProductEditor] = useState(false);
-  const [productTab, setProductTab] = useState<"tarifs" | "complement" | "notes">("tarifs");
-  const documentCodeRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const documentQuantityRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const purchaseCodeRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const purchaseQuantityRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const salesCodeRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const salesQuantityRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const selectorSearchRef = useRef<HTMLInputElement | null>(null);
+
+  const documentCodeRefs = useRef([]);
+
+  const documentQuantityRefs = useRef([]);
+
+  const purchaseCodeRefs = useRef([]);
+
+  const purchaseQuantityRefs = useRef([]);
+
+  const salesCodeRefs = useRef([]);
+
+  const salesQuantityRefs = useRef([]);
+
+  const selectorSearchRef = useRef(null);
+
   const launchDocumentHandledRef = useRef(false);
-  const dragStateRef = useRef<{ id: FloatingWindowId; startX: number; startY: number; originX: number; originY: number } | null>(null);
+
+  const dragStateRef = useRef(null);
+
   const nextFloatingZRef = useRef(80);
+  const topFloatingWindowRef = useRef(null);
+
   const active = route.section;
 
   const api = useMemo(() => createApi(runtime.apiBaseUrl, session?.token), [runtime.apiBaseUrl, session?.token]);
+
   const productLookup = useMemo(() => {
-    const entries: Array<[string, ProductRecord]> = [];
-
-    products.forEach((product) => {
+    const entries = [];
+    products.forEach(product => {
       entries.push([product.code.toUpperCase(), product]);
-
       if (product.barcode) {
         entries.push([product.barcode.toUpperCase(), product]);
       }
     });
-
     return new Map(entries);
   }, [products]);
 
@@ -997,10 +1354,9 @@ function App() {
     setFiscalSettingsForm(emptyFiscalSettings);
   }
 
-  function navigateRoute(nextRoute: DashboardRoute, options?: { replace?: boolean }) {
+  function navigateRoute(nextRoute, options) {
     const hash = buildDashboardHash(nextRoute);
     setRoute(nextRoute);
-
     if (window.location.hash !== hash) {
       if (options?.replace) {
         window.history.replaceState(null, "", hash);
@@ -1010,92 +1366,105 @@ function App() {
     }
   }
 
-  function closeStandaloneOrNavigate(nextRoute: DashboardRoute) {
+  function closeStandaloneOrNavigate(nextRoute) {
     if (isStandaloneFeatureWindow) {
       window.close();
       return;
     }
-
     navigateRoute(nextRoute);
   }
 
-  function getFloatingWindowStyle(id: FloatingWindowId): CSSProperties {
+  function getFloatingWindowStyle(id) {
     const state = floatingWindows[id];
-
     if (isStandaloneFeatureWindow) {
       return {
         transform: "translate(0px, 0px)",
-        zIndex: state.z,
+        zIndex: state.z
       };
     }
-
     return {
       transform: `translate(${state.x}px, ${state.y}px)`,
-      zIndex: state.z,
+      zIndex: state.z
     };
   }
 
-  function focusFloatingWindow(id: FloatingWindowId) {
-    setFloatingWindows((current) => ({
+  function focusFloatingWindow(id) {
+    if (topFloatingWindowRef.current === id) {
+      return;
+    }
+    topFloatingWindowRef.current = id;
+    setFloatingWindows(current => ({
       ...current,
       [id]: {
         ...current[id],
-        z: nextFloatingZRef.current++,
-      },
+        z: nextFloatingZRef.current++
+      }
     }));
   }
 
-  function beginFloatingWindowDrag(id: FloatingWindowId, event: ReactMouseEvent<HTMLElement>) {
+  function beginFloatingWindowDrag(id, event) {
     if (isStandaloneFeatureWindow || event.button !== 0) {
       return;
     }
-
-    const target = event.target as HTMLElement;
+    const target = event.target;
     if (target.closest("button, input, select, textarea, a")) {
       return;
     }
-
     const current = floatingWindows[id];
     dragStateRef.current = {
       id,
       startX: event.clientX,
       startY: event.clientY,
       originX: current.x,
-      originY: current.y,
+      originY: current.y
     };
     focusFloatingWindow(id);
     event.preventDefault();
   }
 
   useEffect(() => {
-    function handlePointerMove(event: MouseEvent) {
+    if (!error) {
+      return;
+    }
+    if (session && !dashboard) {
+      return;
+    }
+    const timer = window.setTimeout(() => setError(null), 8e3);
+    return () => window.clearTimeout(timer);
+  }, [error, session, dashboard]);
+
+  useEffect(() => {
+    if (!message) {
+      return;
+    }
+    const timer = window.setTimeout(() => setMessage(null), 5e3);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  useEffect(() => {
+    function handlePointerMove(event) {
       const dragState = dragStateRef.current;
       if (!dragState) {
         return;
       }
-
-      setFloatingWindows((current) => {
+      setFloatingWindows(current => {
         const nextX = Math.max(-24, dragState.originX + event.clientX - dragState.startX);
         const nextY = Math.max(-24, dragState.originY + event.clientY - dragState.startY);
-
         return {
           ...current,
           [dragState.id]: {
             ...current[dragState.id],
             x: nextX,
-            y: nextY,
-          },
+            y: nextY
+          }
         };
       });
     }
-
     function handlePointerUp() {
       dragStateRef.current = null;
     }
-
     window.addEventListener("mousemove", handlePointerMove);
     window.addEventListener("mouseup", handlePointerUp);
-
     return () => {
       window.removeEventListener("mousemove", handlePointerMove);
       window.removeEventListener("mouseup", handlePointerUp);
@@ -1103,7 +1472,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    const timer = window.setInterval(() => setNow(new Date()), 6e4);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -1111,7 +1480,6 @@ function App() {
     if (!productContextMenu && !clientContextMenu && !supplierContextMenu && !documentContextMenu && !purchaseContextMenu && !salesContextMenu && !paymentContextMenu && !stockContextMenu && !stockMovementContextMenu) {
       return;
     }
-
     function closeContextMenu() {
       setProductContextMenu(null);
       setClientContextMenu(null);
@@ -1123,79 +1491,26 @@ function App() {
       setStockContextMenu(null);
       setStockMovementContextMenu(null);
     }
-
     window.addEventListener("click", closeContextMenu);
     window.addEventListener("scroll", closeContextMenu, true);
-
     return () => {
       window.removeEventListener("click", closeContextMenu);
       window.removeEventListener("scroll", closeContextMenu, true);
     };
   }, [productContextMenu, clientContextMenu, supplierContextMenu, documentContextMenu, purchaseContextMenu, salesContextMenu, paymentContextMenu, stockContextMenu, stockMovementContextMenu]);
 
-  function buildDeliveryNoteRegistryQuery(filters: ReturnType<typeof createDeliveryNoteRegistryFilters>) {
+  function buildDeliveryNoteRegistryQuery(filters) {
     return {
-      search: filters.search || undefined,
-      dateFrom: filters.dateFrom || undefined,
-      dateTo: filters.dateTo || undefined,
-      settlementStatus: filters.settlementStatus || undefined,
+      search: filters.search || void 0,
+      dateFrom: filters.dateFrom || void 0,
+      dateTo: filters.dateTo || void 0,
+      settlementStatus: filters.settlementStatus || void 0
     };
   }
 
-  async function reload(baseUrl: string, authToken: string) {
+  async function reload(baseUrl, authToken) {
     const nextApi = createApi(baseUrl, authToken);
-    const [
-      dashboardData,
-      accountingReportData,
-      salesReportData,
-      purchaseReportData,
-      paymentReportData,
-      balanceReportData,
-      businessDocumentsData,
-      deliveryNoteRegistryData,
-      accountLedgerData,
-      paymentMethodData,
-      purchaseInvoiceData,
-      salesInvoiceData,
-      paymentData,
-      roleData,
-      userData,
-      clientData,
-      supplierData,
-      categoryData,
-      warehouseData,
-      productData,
-      stockLevelData,
-      stockMovementData,
-      companyProfileData,
-      fiscalSettingsData,
-    ] = await Promise.all([
-      nextApi.getDashboardSummary(),
-      nextApi.getAccountingReport(),
-      nextApi.getSalesReport(),
-      nextApi.getPurchaseReport(),
-      nextApi.getPaymentReport(),
-      nextApi.getBalanceReport(),
-      nextApi.getBusinessDocuments(),
-      nextApi.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)),
-      nextApi.getAccountLedger(),
-      nextApi.getPaymentMethods(),
-      nextApi.getPurchaseInvoices(),
-      nextApi.getSalesInvoices(),
-      nextApi.getPayments(),
-      nextApi.getRoles(),
-      nextApi.getUsers(),
-      nextApi.getClients(),
-      nextApi.getSuppliers(),
-      nextApi.getCategories(),
-      nextApi.getWarehouses(),
-      nextApi.getProducts(),
-      nextApi.getStockLevels(),
-      nextApi.getStockMovements(),
-      nextApi.getCompanyProfile(),
-      nextApi.getFiscalSettings(),
-    ]);
-
+    const [dashboardData, accountingReportData, salesReportData, purchaseReportData, paymentReportData, balanceReportData, businessDocumentsData, deliveryNoteRegistryData, accountLedgerData, paymentMethodData, purchaseInvoiceData, salesInvoiceData, paymentData, roleData, userData, clientData, supplierData, categoryData, warehouseData, productData, stockLevelData, stockMovementData, companyProfileData, fiscalSettingsData] = await Promise.all([nextApi.getDashboardSummary(), nextApi.getAccountingReport(), nextApi.getSalesReport(), nextApi.getPurchaseReport(), nextApi.getPaymentReport(), nextApi.getBalanceReport(), nextApi.getBusinessDocuments(), nextApi.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)), nextApi.getAccountLedger(), nextApi.getPaymentMethods(), nextApi.getPurchaseInvoices(), nextApi.getSalesInvoices(), nextApi.getPayments(), nextApi.getRoles(), nextApi.getUsers(), nextApi.getClients(), nextApi.getSuppliers(), nextApi.getCategories(), nextApi.getWarehouses(), nextApi.getProducts(), nextApi.getStockLevels(), nextApi.getStockMovements(), nextApi.getCompanyProfile(), nextApi.getFiscalSettings()]);
     configureMoneyFormat(fiscalSettingsData.localeCode, fiscalSettingsData.currencyCode);
     setDashboard(dashboardData);
     setAccountingReport(accountingReportData);
@@ -1235,7 +1550,7 @@ function App() {
       website: companyProfileData.website ?? "",
       taxRegistration: companyProfileData.taxRegistration ?? "",
       registerNumber: companyProfileData.registerNumber ?? "",
-      defaultWarehouseId: companyProfileData.defaultWarehouseId ?? "",
+      defaultWarehouseId: companyProfileData.defaultWarehouseId ?? ""
     });
     setFiscalSettingsForm({
       currencyCode: fiscalSettingsData.currencyCode,
@@ -1254,7 +1569,7 @@ function App() {
       supplierInvoicePrefix: fiscalSettingsData.supplierInvoicePrefix,
       quotationPrefix: fiscalSettingsData.quotationPrefix,
       purchaseOrderPrefix: fiscalSettingsData.purchaseOrderPrefix,
-      clientOrderPrefix: fiscalSettingsData.clientOrderPrefix,
+      clientOrderPrefix: fiscalSettingsData.clientOrderPrefix
     });
   }
 
@@ -1264,19 +1579,36 @@ function App() {
         const desktopRuntime = window.desktopBridge ? await window.desktopBridge.getRuntime() : defaultRuntime;
         setRuntime(desktopRuntime);
         setServerUrl(desktopRuntime.apiBaseUrl);
-
         const storedSession = readStoredSession();
         if (!storedSession) {
+          if (isLoginWindow && window.desktopBridge) {
+            void window.desktopBridge.showLoginWindow();
+          }
           return;
         }
-
         setAuthLoading(true);
         const authApi = createApi(desktopRuntime.apiBaseUrl, storedSession.token);
         const me = await authApi.getMe();
-        const nextSession = { token: storedSession.token, user: me.user };
+        const nextSession = {
+          token: storedSession.token,
+          user: me.user
+        };
         setSession(nextSession);
         writeStoredSession(nextSession);
-        await reload(desktopRuntime.apiBaseUrl, storedSession.token);
+        if (isLoginWindow && window.desktopBridge) {
+          await window.desktopBridge.openDashboard();
+          return;
+        }
+        if (isStandaloneFeatureWindow && active === "products") {
+          const standaloneKeys = launchParams.view === "new" ? STANDALONE_PRODUCT_NEW_KEYS : STANDALONE_PRODUCT_EDIT_KEYS;
+          await refetchDatasets(desktopRuntime.apiBaseUrl, storedSession.token, standaloneKeys);
+        } else if (isStandaloneFeatureWindow && active === "categories") {
+          await refetchDatasets(desktopRuntime.apiBaseUrl, storedSession.token, STANDALONE_CATEGORIES_KEYS);
+        } else if (isStandaloneFeatureWindow && active === "stock") {
+          await refetchDatasets(desktopRuntime.apiBaseUrl, storedSession.token, STANDALONE_STOCK_KEYS);
+        } else {
+          await reload(desktopRuntime.apiBaseUrl, storedSession.token);
+        }
       } catch (bootstrapError) {
         writeStoredSession(null);
         setSession(null);
@@ -1287,7 +1619,6 @@ function App() {
         setLoading(false);
       }
     }
-
     void bootstrap();
   }, []);
 
@@ -1295,15 +1626,12 @@ function App() {
     if (active === "purchases") {
       setPurchaseForm(createPurchaseForm());
     }
-
     if (active === "sales") {
       setSalesForm(createSalesForm());
     }
-
     if (active === "payments") {
       setPaymentForm(createPaymentForm());
     }
-
     if (active === "documents") {
       setDocumentForm(createDocumentForm("DELIVERY_NOTE"));
       setDocumentClientCode("");
@@ -1320,16 +1648,13 @@ function App() {
       setShowPrintPreview(false);
       setSelectorModal(null);
     }
-
     if (active !== "clients") {
       setShowClientEditor(false);
       setShowClientDetails(false);
     }
-
     if (active !== "suppliers") {
       setShowSupplierEditor(false);
     }
-
     if (active !== "products") {
       setShowProductEditor(false);
     }
@@ -1347,31 +1672,29 @@ function App() {
     if (active !== "clients" || route.view !== "new" || !session || !showClientEditor) {
       return;
     }
-
-    void api.getNextClientCode().then((result) => {
-      setClientForm((current) => current.code ? current : { ...createEmptyClient(), code: normalizeClientCodeValue(result.code) });
-    }).catch(() => undefined);
+    void api.getNextClientCode().then(result => {
+      setClientForm(current => current.code ? current : {
+        ...createEmptyClient(),
+        code: normalizeClientCodeValue(result.code)
+      });
+    }).catch(() => void 0);
   }, [active, api, route.view, session, showClientEditor]);
 
   useEffect(() => {
     if (active !== "clients") {
       return;
     }
-
     if (route.view === "overview") {
       setClientWorkspaceId(null);
       setEditingClientId(null);
       return;
     }
-
     if ((route.view === "edit" || route.view === "view") && route.entityId) {
-      const client = clients.find((item) => item.id === route.entityId);
+      const client = clients.find(item => item.id === route.entityId);
       if (!client) {
         return;
       }
-
       setClientWorkspaceId(client.id);
-
       if (route.view === "edit") {
         setEditingClientId(client.id);
         setClientTab("details");
@@ -1384,18 +1707,15 @@ function App() {
     if (active !== "suppliers") {
       return;
     }
-
     if (route.view === "overview") {
       setEditingSupplierId(null);
       return;
     }
-
     if ((route.view === "edit" || route.view === "view") && route.entityId) {
-      const supplier = suppliers.find((item) => item.id === route.entityId);
+      const supplier = suppliers.find(item => item.id === route.entityId);
       if (!supplier) {
         return;
       }
-
       setEditingSupplierId(supplier.id);
       setSupplierForm(mapSupplierToForm(supplier));
     }
@@ -1405,20 +1725,16 @@ function App() {
     if (active !== "products") {
       return;
     }
-
     if (route.view === "overview") {
       setEditingProductId(null);
       return;
     }
-
     if ((route.view === "edit" || route.view === "view") && route.entityId) {
-      const product = products.find((item) => item.id === route.entityId);
+      const product = products.find(item => item.id === route.entityId);
       if (!product) {
         return;
       }
-
       setEditingProductId(product.id);
-      setProductForm(mapProductToForm(product));
     }
   }, [active, products, route.entityId, route.view]);
 
@@ -1426,7 +1742,6 @@ function App() {
     if (!session) {
       return;
     }
-
     if (!documentValidationUserId) {
       setDocumentValidationUserId(session.user.id);
     }
@@ -1438,7 +1753,6 @@ function App() {
     const switchedExistingDocument = Boolean(previousDocumentId && selectedDocumentId && previousDocumentId !== selectedDocumentId);
     const returnedToNewDocument = Boolean(previousDocumentId && !selectedDocumentId);
     const typeChanged = previousDocumentType !== documentForm.type;
-
     if (switchedExistingDocument || returnedToNewDocument || typeChanged) {
       setDocumentValidationPassword("");
       setDocumentEditAuthorized(false);
@@ -1446,7 +1760,6 @@ function App() {
       setDocumentAuthorizedByName(null);
       setDocumentAuthorizationToken(null);
     }
-
     previousDocumentIdRef.current = selectedDocumentId;
     previousDocumentTypeRef.current = documentForm.type;
   }, [selectedDocumentId, documentForm.type]);
@@ -1455,20 +1768,16 @@ function App() {
     if (active !== "purchases") {
       return;
     }
-
     if (route.view === "new") {
       startNewPurchaseEditorLocal();
       return;
     }
-
     if ((route.view === "edit" || route.view === "view") && route.entityId) {
-      const invoice = purchaseInvoices.find((item) => item.id === route.entityId);
+      const invoice = purchaseInvoices.find(item => item.id === route.entityId);
       if (!invoice) {
         return;
       }
-
       loadPurchaseInvoiceIntoEditor(invoice);
-
       if (launchParams.preview) {
         void openPurchaseInvoiceInternalPdf(invoice.id);
       }
@@ -1479,22 +1788,21 @@ function App() {
     if (active !== "sales") {
       return;
     }
-
     if (route.view === "new") {
       startNewSalesEditorLocal();
       return;
     }
-
     if ((route.view === "edit" || route.view === "view") && route.entityId) {
-      const invoice = salesInvoices.find((item) => item.id === route.entityId);
+      const invoice = salesInvoices.find(item => item.id === route.entityId);
       if (!invoice) {
         return;
       }
-
       loadSalesInvoiceIntoEditor(invoice);
-
       if (launchParams.preview) {
-        openInternalPreview({ kind: "sales-invoice", id: invoice.id });
+        openInternalPreview({
+          kind: "sales-invoice",
+          id: invoice.id
+        });
       }
     }
   }, [active, launchParams.preview, route.entityId, route.view, salesInvoices]);
@@ -1503,20 +1811,15 @@ function App() {
     if (!session) {
       return;
     }
-
-    void api
-      .getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters))
-      .then((result) => {
-        setDeliveryNoteRegistry(result);
-      })
-      .catch(() => undefined);
+    void api.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)).then(result => {
+      setDeliveryNoteRegistry(result);
+    }).catch(() => void 0);
   }, [api, deliveryNoteFilters, session]);
 
   useEffect(() => {
     if (!selectorModal) {
       return;
     }
-
     requestAnimationFrame(() => {
       selectorSearchRef.current?.focus();
       selectorSearchRef.current?.select();
@@ -1527,7 +1830,6 @@ function App() {
     const handleHashChange = () => {
       setRoute(readDashboardRouteFromHash(launchParams.section));
     };
-
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, [launchParams.section]);
@@ -1536,7 +1838,6 @@ function App() {
     if (!session || active !== "documents" || !launchParams.newDocument || launchDocumentHandledRef.current) {
       return;
     }
-
     launchDocumentHandledRef.current = true;
     startNewDocumentEditorLocal(launchParams.documentType || "DELIVERY_NOTE");
   }, [active, launchParams.documentType, launchParams.newDocument, session]);
@@ -1545,34 +1846,34 @@ function App() {
     if (!session || active !== "documents" || !launchParams.documentId || launchDocumentHandledRef.current) {
       return;
     }
-
-    const existing = businessDocuments.find((item) => item.id === launchParams.documentId);
-
+    const existing = businessDocuments.find(item => item.id === launchParams.documentId);
     if (existing) {
       launchDocumentHandledRef.current = true;
       loadDocumentIntoEditor(existing, launchParams.mode === "edit" ? "edit" : "view");
       if (launchParams.preview) {
-        openInternalPreview({ kind: "business-document", id: launchParams.documentId });
+        openInternalPreview({
+          kind: "business-document",
+          id: launchParams.documentId
+        });
       }
       return;
     }
-
-    void api.getBusinessDocument(launchParams.documentId)
-      .then((document) => {
-        launchDocumentHandledRef.current = true;
-        loadDocumentIntoEditor(document, launchParams.mode === "edit" ? "edit" : "view");
-        if (launchParams.preview) {
-          openInternalPreview({ kind: "business-document", id: document.id });
-        }
-      })
-      .catch(() => undefined);
+    void api.getBusinessDocument(launchParams.documentId).then(document => {
+      launchDocumentHandledRef.current = true;
+      loadDocumentIntoEditor(document, launchParams.mode === "edit" ? "edit" : "view");
+      if (launchParams.preview) {
+        openInternalPreview({
+          kind: "business-document",
+          id: document.id
+        });
+      }
+    }).catch(() => void 0);
   }, [active, api, businessDocuments, launchParams.documentId, launchParams.preview, session]);
 
   useEffect(() => {
     if (!session || active !== "documents") {
       return;
     }
-
     if (route.view === "new") {
       if (!selectedDocumentId) {
         setDocumentForm(createDocumentForm(route.documentType ?? "DELIVERY_NOTE"));
@@ -1586,53 +1887,158 @@ function App() {
       }
       return;
     }
-
     if ((route.view === "edit" || route.view === "view") && route.entityId && selectedDocumentId !== route.entityId) {
-      const existing = businessDocuments.find((item) => item.id === route.entityId);
-
+      const existing = businessDocuments.find(item => item.id === route.entityId);
       if (existing) {
         loadDocumentIntoEditor(existing, route.view);
         return;
       }
-
-      void api.getBusinessDocument(route.entityId)
-        .then((document) => {
-          loadDocumentIntoEditor(document, route.view);
-        })
-        .catch(() => undefined);
+      void api.getBusinessDocument(route.entityId).then(document => {
+        loadDocumentIntoEditor(document, route.view);
+      }).catch(() => void 0);
     }
   }, [active, api, businessDocuments, route.documentType, route.entityId, route.view, selectedDocumentId, session]);
 
-  async function mutate(work: () => Promise<void>, nextMessage: string) {
+  const ALL_DATASET_KEYS = [
+    "dashboard", "accountingReport", "salesReport", "purchaseReport", "paymentReport",
+    "balanceReport", "businessDocuments", "deliveryNoteRegistry", "accountLedger",
+    "paymentMethods", "purchaseInvoices", "salesInvoices", "payments", "roles", "users",
+    "clients", "suppliers", "categories", "warehouses", "products", "stockLevels",
+    "stockMovements", "companyProfile", "fiscalSettings"
+  ];
+  // Standalone windows only render their editor over an invisible backdrop, so they only
+  // need the datasets their form actually reads — the rest would just delay the window.
+  const STANDALONE_PRODUCT_EDIT_KEYS = ["products", "categories", "suppliers", "warehouses", "stockLevels", "companyProfile", "fiscalSettings"];
+  const STANDALONE_PRODUCT_NEW_KEYS = ["categories", "suppliers", "warehouses", "companyProfile", "fiscalSettings"];
+  const STANDALONE_CATEGORIES_KEYS = ["categories", "companyProfile", "fiscalSettings"];
+  const STANDALONE_STOCK_KEYS = ["products", "warehouses", "stockLevels", "stockMovements", "companyProfile", "fiscalSettings"];
+
+  async function refetchDatasets(baseUrl, authToken, keys) {
+    const nextApi = createApi(baseUrl, authToken);
+    const fetchMap = {
+      dashboard: () => nextApi.getDashboardSummary(),
+      accountingReport: () => nextApi.getAccountingReport(),
+      salesReport: () => nextApi.getSalesReport(),
+      purchaseReport: () => nextApi.getPurchaseReport(),
+      paymentReport: () => nextApi.getPaymentReport(),
+      balanceReport: () => nextApi.getBalanceReport(),
+      businessDocuments: () => nextApi.getBusinessDocuments(),
+      deliveryNoteRegistry: () => nextApi.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)),
+      accountLedger: () => nextApi.getAccountLedger(),
+      paymentMethods: () => nextApi.getPaymentMethods(),
+      purchaseInvoices: () => nextApi.getPurchaseInvoices(),
+      salesInvoices: () => nextApi.getSalesInvoices(),
+      payments: () => nextApi.getPayments(),
+      roles: () => nextApi.getRoles(),
+      users: () => nextApi.getUsers(),
+      clients: () => nextApi.getClients(),
+      suppliers: () => nextApi.getSuppliers(),
+      categories: () => nextApi.getCategories(),
+      warehouses: () => nextApi.getWarehouses(),
+      products: () => nextApi.getProducts(),
+      stockLevels: () => nextApi.getStockLevels(),
+      stockMovements: () => nextApi.getStockMovements(),
+      companyProfile: () => nextApi.getCompanyProfile(),
+      fiscalSettings: () => nextApi.getFiscalSettings()
+    };
+    const results = await Promise.all(keys.map((key) => fetchMap[key]().then((data) => ({ key, data }))));
+    for (const { key, data } of results) {
+      switch (key) {
+        case "dashboard": setDashboard(data); break;
+        case "accountingReport": setAccountingReport(data); break;
+        case "salesReport": setSalesReport(data); break;
+        case "purchaseReport": setPurchaseReport(data); break;
+        case "paymentReport": setPaymentReport(data); break;
+        case "balanceReport": setBalanceReport(data); break;
+        case "businessDocuments": setBusinessDocuments(data); break;
+        case "deliveryNoteRegistry": setDeliveryNoteRegistry(data); break;
+        case "accountLedger": setAccountLedger(data); break;
+        case "paymentMethods": setPaymentMethods(data); break;
+        case "purchaseInvoices": setPurchaseInvoices(data); break;
+        case "salesInvoices": setSalesInvoices(data); break;
+        case "payments": setPayments(data); break;
+        case "roles": setRoles(data); break;
+        case "users": setUsers(data); break;
+        case "clients": setClients(data); break;
+        case "suppliers": setSuppliers(data); break;
+        case "categories": setCategories(data); break;
+        case "warehouses": setWarehouses(data); break;
+        case "products": setProducts(data); break;
+        case "stockLevels": setStockLevels(data); break;
+        case "stockMovements": setStockMovements(data); break;
+        case "companyProfile":
+          setCompanyProfile(data);
+          setCompanyProfileForm({
+            companyName: data.companyName,
+            tradeName: data.tradeName ?? "",
+            addressLine1: data.addressLine1 ?? "",
+            addressLine2: data.addressLine2 ?? "",
+            city: data.city ?? "",
+            region: data.region ?? "",
+            postalCode: data.postalCode ?? "",
+            country: data.country,
+            phone: data.phone ?? "",
+            email: data.email ?? "",
+            website: data.website ?? "",
+            taxRegistration: data.taxRegistration ?? "",
+            registerNumber: data.registerNumber ?? "",
+            defaultWarehouseId: data.defaultWarehouseId ?? ""
+          });
+          break;
+        case "fiscalSettings":
+          setFiscalSettings(data);
+          configureMoneyFormat(data.localeCode, data.currencyCode);
+          setFiscalSettingsForm({
+            currencyCode: data.currencyCode,
+            localeCode: data.localeCode,
+            defaultVatRate: String(data.defaultVatRate),
+            reducedVatRate: String(data.reducedVatRate),
+            superReducedVatRate: String(data.superReducedVatRate),
+            fodecEnabled: data.fodecEnabled,
+            fodecRate: String(data.fodecRate),
+            stampDutyEnabled: data.stampDutyEnabled,
+            stampDutyAmount: String(data.stampDutyAmount),
+            quotationValidityDays: String(data.quotationValidityDays),
+            paymentTermsDays: String(data.paymentTermsDays),
+            invoicePrefix: data.invoicePrefix,
+            deliveryPrefix: data.deliveryPrefix,
+            supplierInvoicePrefix: data.supplierInvoicePrefix,
+            quotationPrefix: data.quotationPrefix,
+            purchaseOrderPrefix: data.purchaseOrderPrefix,
+            clientOrderPrefix: data.clientOrderPrefix
+          });
+          break;
+      }
+    }
+  }
+
+  async function mutate(work, nextMessage, refetchKeys = ALL_DATASET_KEYS) {
     if (!session) {
       setError("Please sign in again.");
       return;
     }
-
     try {
       setError(null);
       setMessage(null);
       await work();
-      await reload(runtime.apiBaseUrl, session.token);
+      await refetchDatasets(runtime.apiBaseUrl, session.token, refetchKeys);
       setMessage(nextMessage);
     } catch (mutationError) {
       setError(mutationError instanceof Error ? mutationError.message : "Unknown error");
     }
   }
 
-  function buildInvoiceItemsPayload(lines: Array<typeof emptyInvoiceLine>) {
-    return lines
-      .filter((line) => line.productId && Number(line.quantity || 0) > 0)
-      .map((line) => ({
-        productId: line.productId,
-        quantity: Number(line.quantity),
-        unitPrice: Number(line.unitPrice),
-        discountAmount: Number(line.discountAmount),
-        taxRate: Number(line.taxRate),
-      }));
+  function buildInvoiceItemsPayload(lines) {
+    return lines.filter(line => line.productId && Number(line.quantity || 0) > 0).map(line => ({
+      productId: line.productId,
+      quantity: Number(line.quantity),
+      unitPrice: Number(line.unitPrice),
+      discountAmount: Number(line.discountAmount),
+      taxRate: Number(line.taxRate)
+    }));
   }
 
-  async function submitPurchaseInvoice(status: "DRAFT" | "POSTED") {
+  async function submitPurchaseInvoice(status) {
     const created = await api.createPurchaseInvoice({
       supplierId: purchaseForm.supplierId,
       warehouseId: purchaseForm.warehouseId,
@@ -1640,13 +2046,13 @@ function App() {
       dueDate: purchaseForm.dueDate || null,
       status,
       notes: purchaseForm.notes || null,
-      items: buildInvoiceItemsPayload(purchaseForm.items),
+      items: buildInvoiceItemsPayload(purchaseForm.items)
     });
     setPendingPurchasePreviewId(created.id);
     startNewPurchaseEditorLocal();
   }
 
-  async function submitSalesInvoice(status: "DRAFT" | "POSTED") {
+  async function submitSalesInvoice(status) {
     const created = await api.createSalesInvoice({
       clientId: salesForm.clientId,
       warehouseId: salesForm.warehouseId,
@@ -1655,7 +2061,7 @@ function App() {
       status,
       deliveryStatus: salesForm.deliveryStatus,
       notes: salesForm.notes || null,
-      items: buildInvoiceItemsPayload(salesForm.items),
+      items: buildInvoiceItemsPayload(salesForm.items)
     });
     setPendingSalesPreviewId(created.id);
     startNewSalesEditorLocal();
@@ -1665,33 +2071,29 @@ function App() {
     try {
       setError(null);
       setMessage(null);
-
       if (window.desktopBridge) {
         const result = await window.desktopBridge.pingServer(serverUrl);
         if (!result.ok) {
           setError(result.message);
           return;
         }
-
         const nextRuntime = await window.desktopBridge.saveApiBaseUrl(serverUrl);
         setRuntime(nextRuntime);
         setServerUrl(nextRuntime.apiBaseUrl);
-
         if (session) {
           await reload(nextRuntime.apiBaseUrl, session.token);
         }
-
         setMessage("Server updated");
         return;
       }
-
-      const nextRuntime = { ...runtime, apiBaseUrl: serverUrl.trim().replace(/\/$/, "") };
+      const nextRuntime = {
+        ...runtime,
+        apiBaseUrl: serverUrl.trim().replace(/\/$/, "")
+      };
       setRuntime(nextRuntime);
-
       if (session) {
         await reload(nextRuntime.apiBaseUrl, session.token);
       }
-
       setMessage("Server updated");
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Unknown error");
@@ -1705,11 +2107,18 @@ function App() {
       setMessage(null);
       const result = await createApi(runtime.apiBaseUrl).login({
         email: loginEmail,
-        password: loginPassword,
+        password: loginPassword
       });
-      const nextSession: SessionState = { token: result.token, user: result.user };
+      const nextSession = {
+        token: result.token,
+        user: result.user
+      };
       writeStoredSession(nextSession);
       setSession(nextSession);
+      if (isLoginWindow && window.desktopBridge) {
+        await window.desktopBridge.openDashboard();
+        return;
+      }
       await reload(runtime.apiBaseUrl, nextSession.token);
       setMessage(`Welcome back, ${result.user.fullName}.`);
     } catch (loginError) {
@@ -1727,7 +2136,6 @@ function App() {
       setAuthLoading(true);
       setError(null);
       setMessage(null);
-
       if (session) {
         await api.logout();
       }
@@ -1737,27 +2145,40 @@ function App() {
       writeStoredSession(null);
       setSession(null);
       clearWorkspace();
-      navigateRoute({ section: "dashboard", view: "overview", entityId: null, documentType: null }, { replace: true });
+      navigateRoute({
+        section: "dashboard",
+        view: "overview",
+        entityId: null,
+        documentType: null
+      }, {
+        replace: true
+      });
       setAuthLoading(false);
       setMessage("Session closed");
     }
   }
 
-  function updatePurchaseLine(index: number, field: keyof typeof emptyInvoiceLine, value: string) {
+  function updatePurchaseLine(index, field, value) {
     setPurchaseForm({
       ...purchaseForm,
-      items: purchaseForm.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+      items: purchaseForm.items.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
     });
   }
 
-  function updateSalesLine(index: number, field: keyof typeof emptyInvoiceLine, value: string) {
+  function updateSalesLine(index, field, value) {
     setSalesForm({
       ...salesForm,
-      items: salesForm.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+      items: salesForm.items.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
     });
   }
 
-  function focusPurchaseCode(index: number) {
+  function focusPurchaseCode(index) {
     setPurchaseSelectedLineIndex(index);
     requestAnimationFrame(() => {
       const target = purchaseCodeRefs.current[index];
@@ -1766,7 +2187,7 @@ function App() {
     });
   }
 
-  function focusPurchaseQuantity(index: number) {
+  function focusPurchaseQuantity(index) {
     setPurchaseSelectedLineIndex(index);
     requestAnimationFrame(() => {
       const target = purchaseQuantityRefs.current[index];
@@ -1775,7 +2196,7 @@ function App() {
     });
   }
 
-  function focusSalesCode(index: number) {
+  function focusSalesCode(index) {
     setSalesSelectedLineIndex(index);
     requestAnimationFrame(() => {
       const target = salesCodeRefs.current[index];
@@ -1784,7 +2205,7 @@ function App() {
     });
   }
 
-  function focusSalesQuantity(index: number) {
+  function focusSalesQuantity(index) {
     setSalesSelectedLineIndex(index);
     requestAnimationFrame(() => {
       const target = salesQuantityRefs.current[index];
@@ -1793,30 +2214,27 @@ function App() {
     });
   }
 
-  function defaultInvoicePrice(mode: "purchase" | "sales", product: ProductRecord) {
+  function defaultInvoicePrice(mode, product) {
     return mode === "purchase" ? String(product.purchasePrice) : String(product.wholesalePrice);
   }
 
-  function applyProductCodeToPurchaseLine(index: number) {
+  function applyProductCodeToPurchaseLine(index) {
     const code = purchaseForm.items[index]?.entryCode?.trim().toUpperCase();
-
     if (!code) {
       return;
     }
-
     const product = productLookup.get(code);
-
     if (!product) {
       setError(`Product code not found: ${code}`);
       return;
     }
-
     const existingLineIndex = purchaseForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
-
     if (existingLineIndex >= 0) {
-      setPurchaseForm((current) => ({
+      setPurchaseForm(current => ({
         ...current,
-        items: current.items.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
       }));
       setPurchaseSearchLineIndex(null);
       setPurchaseSelectedLineIndex(existingLineIndex);
@@ -1824,35 +2242,31 @@ function App() {
       focusPurchaseQuantity(existingLineIndex);
       return;
     }
-
     setError(null);
-    setPurchaseForm((current) => ({
+    setPurchaseForm(current => ({
       ...current,
-      items: current.items.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-            ...line,
-            entryCode: product.code,
-            productId: product.id,
-            unitPrice: defaultInvoicePrice("purchase", product),
-            discountAmount: line.discountAmount || "0",
-            taxRate: String(product.taxRate),
-          }
-          : line,
-      ),
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("purchase", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
     }));
     setPurchaseSearchLineIndex(null);
     setPurchaseSelectedLineIndex(index);
     focusPurchaseQuantity(index);
   }
 
-  function applyProductSelectionToPurchaseLine(product: ProductRecord, index: number) {
+  function applyProductSelectionToPurchaseLine(product, index) {
     const existingLineIndex = purchaseForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
-
     if (existingLineIndex >= 0) {
-      setPurchaseForm((current) => ({
+      setPurchaseForm(current => ({
         ...current,
-        items: current.items.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
       }));
       setPurchaseSelectedLineIndex(existingLineIndex);
       setPurchaseSearchLineIndex(null);
@@ -1861,21 +2275,16 @@ function App() {
       focusPurchaseQuantity(existingLineIndex);
       return;
     }
-
-    setPurchaseForm((current) => ({
+    setPurchaseForm(current => ({
       ...current,
-      items: current.items.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-            ...line,
-            entryCode: product.code,
-            productId: product.id,
-            unitPrice: defaultInvoicePrice("purchase", product),
-            discountAmount: line.discountAmount || "0",
-            taxRate: String(product.taxRate),
-          }
-          : line,
-      ),
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("purchase", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
     }));
     setPurchaseSelectedLineIndex(index);
     setPurchaseSearchLineIndex(null);
@@ -1883,26 +2292,23 @@ function App() {
     focusPurchaseQuantity(index);
   }
 
-  function applyProductCodeToSalesLine(index: number) {
+  function applyProductCodeToSalesLine(index) {
     const code = salesForm.items[index]?.entryCode?.trim().toUpperCase();
-
     if (!code) {
       return;
     }
-
     const product = productLookup.get(code);
-
     if (!product) {
       setError(`Product code not found: ${code}`);
       return;
     }
-
     const existingLineIndex = salesForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
-
     if (existingLineIndex >= 0) {
-      setSalesForm((current) => ({
+      setSalesForm(current => ({
         ...current,
-        items: current.items.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
       }));
       setSalesSearchLineIndex(null);
       setSalesSelectedLineIndex(existingLineIndex);
@@ -1910,35 +2316,31 @@ function App() {
       focusSalesQuantity(existingLineIndex);
       return;
     }
-
     setError(null);
-    setSalesForm((current) => ({
+    setSalesForm(current => ({
       ...current,
-      items: current.items.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-            ...line,
-            entryCode: product.code,
-            productId: product.id,
-            unitPrice: defaultInvoicePrice("sales", product),
-            discountAmount: line.discountAmount || "0",
-            taxRate: String(product.taxRate),
-          }
-          : line,
-      ),
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("sales", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
     }));
     setSalesSearchLineIndex(null);
     setSalesSelectedLineIndex(index);
     focusSalesQuantity(index);
   }
 
-  function applyProductSelectionToSalesLine(product: ProductRecord, index: number) {
+  function applyProductSelectionToSalesLine(product, index) {
     const existingLineIndex = salesForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
-
     if (existingLineIndex >= 0) {
-      setSalesForm((current) => ({
+      setSalesForm(current => ({
         ...current,
-        items: current.items.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
       }));
       setSalesSelectedLineIndex(existingLineIndex);
       setSalesSearchLineIndex(null);
@@ -1947,21 +2349,16 @@ function App() {
       focusSalesQuantity(existingLineIndex);
       return;
     }
-
-    setSalesForm((current) => ({
+    setSalesForm(current => ({
       ...current,
-      items: current.items.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-            ...line,
-            entryCode: product.code,
-            productId: product.id,
-            unitPrice: defaultInvoicePrice("sales", product),
-            discountAmount: line.discountAmount || "0",
-            taxRate: String(product.taxRate),
-          }
-          : line,
-      ),
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("sales", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
     }));
     setSalesSelectedLineIndex(index);
     setSalesSearchLineIndex(null);
@@ -1969,23 +2366,21 @@ function App() {
     focusSalesQuantity(index);
   }
 
-  function commitPurchaseLine(index: number) {
+  function commitPurchaseLine(index) {
     const line = purchaseForm.items[index];
-
     if (!line?.productId || !line.quantity || Number(line.quantity) <= 0) {
       return;
     }
-
-    setPurchaseForm((current) => {
+    setPurchaseForm(current => {
       const isLastLine = index === current.items.length - 1;
-
       if (isLastLine) {
         return {
           ...current,
-          items: [...current.items, { ...emptyInvoiceLine }],
+          items: [...current.items, {
+            ...emptyInvoiceLine
+          }]
         };
       }
-
       return current;
     });
     const nextIndex = Math.min(index + 1, purchaseForm.items.length);
@@ -1993,23 +2388,21 @@ function App() {
     focusPurchaseCode(nextIndex);
   }
 
-  function commitSalesLine(index: number) {
+  function commitSalesLine(index) {
     const line = salesForm.items[index];
-
     if (!line?.productId || !line.quantity || Number(line.quantity) <= 0) {
       return;
     }
-
-    setSalesForm((current) => {
+    setSalesForm(current => {
       const isLastLine = index === current.items.length - 1;
-
       if (isLastLine) {
         return {
           ...current,
-          items: [...current.items, { ...emptyInvoiceLine }],
+          items: [...current.items, {
+            ...emptyInvoiceLine
+          }]
         };
       }
-
       return current;
     });
     const nextIndex = Math.min(index + 1, salesForm.items.length);
@@ -2017,45 +2410,49 @@ function App() {
     focusSalesCode(nextIndex);
   }
 
-  function updateDocumentLine(index: number, field: keyof typeof emptyInvoiceLine, value: string) {
-    setDocumentForm((current) => ({
+  function updateDocumentLine(index, field, value) {
+    setDocumentForm(current => ({
       ...current,
-      lines: current.lines.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+      lines: current.lines.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
     }));
   }
 
-  function updateClientAddress(index: number, field: keyof ReturnType<typeof createEmptyClientAddress>, value: string | boolean) {
-    setClientForm((current) => ({
+  function updateClientAddress(index, field, value) {
+    setClientForm(current => ({
       ...current,
-      addresses: current.addresses.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+      addresses: current.addresses.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
     }));
   }
 
-  function updateClientContact(index: number, field: keyof ReturnType<typeof createEmptyClientContact>, value: string) {
-    setClientForm((current) => ({
+  function updateClientContact(index, field, value) {
+    setClientForm(current => ({
       ...current,
-      contacts: current.contacts.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+      contacts: current.contacts.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
     }));
   }
 
-  function parseCsvRows(raw: string) {
-    const [headerLine, ...dataLines] = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
-
+  function parseCsvRows(raw) {
+    const [headerLine, ...dataLines] = raw.split(/\r?\n/).filter(line => line.trim().length > 0);
     if (!headerLine) {
       return [];
     }
-
-    const headers = headerLine.split(",").map((item) => item.trim().toLowerCase());
-
-    return dataLines.map((line) => {
-      const values = line.split(",").map((item) => item.trim());
+    const headers = headerLine.split(",").map(item => item.trim().toLowerCase());
+    return dataLines.map(line => {
+      const values = line.split(",").map(item => item.trim());
       const row = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
-      const errors: string[] = [];
-
+      const errors = [];
       if (!row.code) errors.push("Code article requis");
       if (!row.designation && !row.name) errors.push("Designation requise");
       if (!row.category_code && !row.category_name) errors.push("Categorie requise");
-
       return {
         code: row.code ?? "",
         barcode: row.barcode ?? "",
@@ -2069,12 +2466,12 @@ function App() {
         reorderPoint: row.reorder_point ?? "0",
         unitLabel: row.unit ?? "pcs",
         packagingFormat: row.packaging ?? "",
-        errors,
+        errors
       };
     });
   }
 
-  function focusDocumentCode(index: number) {
+  function focusDocumentCode(index) {
     setSelectedDocumentLineIndex(index);
     requestAnimationFrame(() => {
       const target = documentCodeRefs.current[index];
@@ -2083,7 +2480,7 @@ function App() {
     });
   }
 
-  function focusDocumentQuantity(index: number) {
+  function focusDocumentQuantity(index) {
     setSelectedDocumentLineIndex(index);
     requestAnimationFrame(() => {
       const target = documentQuantityRefs.current[index];
@@ -2092,34 +2489,30 @@ function App() {
     });
   }
 
-  function defaultDocumentPrice(type: string, product: ProductRecord) {
+  function defaultDocumentPrice(type, product) {
     if (["SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(type)) {
       return String(product.purchasePrice);
     }
-
     return String(product.wholesalePrice);
   }
 
-  function applyProductCodeToDocumentLine(index: number) {
+  function applyProductCodeToDocumentLine(index) {
     const code = documentForm.lines[index]?.entryCode?.trim().toUpperCase();
-
     if (!code) {
       return;
     }
-
     const product = productLookup.get(code);
-
     if (!product) {
       setError(`Product code not found: ${code}`);
       return;
     }
-
     const existingLineIndex = documentForm.lines.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
-
     if (existingLineIndex >= 0) {
-      setDocumentForm((current) => ({
+      setDocumentForm(current => ({
         ...current,
-        lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+        lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
       }));
       setDocumentSearchLineIndex(null);
       setSelectedDocumentLineIndex(existingLineIndex);
@@ -2127,35 +2520,31 @@ function App() {
       focusDocumentQuantity(existingLineIndex);
       return;
     }
-
     setError(null);
-    setDocumentForm((current) => ({
+    setDocumentForm(current => ({
       ...current,
-      lines: current.lines.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-            ...line,
-            entryCode: product.code,
-            productId: product.id,
-            unitPrice: defaultDocumentPrice(current.type, product),
-            discountAmount: line.discountAmount || "0",
-            taxRate: String(product.taxRate),
-          }
-          : line,
-      ),
+      lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultDocumentPrice(current.type, product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
     }));
     setDocumentSearchLineIndex(null);
     setSelectedDocumentLineIndex(index);
     focusDocumentQuantity(index);
   }
 
-  function applyProductSelectionToDocumentLine(product: ProductRecord, index: number) {
+  function applyProductSelectionToDocumentLine(product, index) {
     const existingLineIndex = documentForm.lines.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
-
     if (existingLineIndex >= 0) {
-      setDocumentForm((current) => ({
+      setDocumentForm(current => ({
         ...current,
-        lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+        lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
       }));
       setSelectedDocumentLineIndex(existingLineIndex);
       setDocumentSearchLineIndex(null);
@@ -2164,21 +2553,16 @@ function App() {
       focusDocumentQuantity(existingLineIndex);
       return;
     }
-
-    setDocumentForm((current) => ({
+    setDocumentForm(current => ({
       ...current,
-      lines: current.lines.map((line, lineIndex) =>
-        lineIndex === index
-          ? {
-            ...line,
-            entryCode: product.code,
-            productId: product.id,
-            unitPrice: defaultDocumentPrice(current.type, product),
-            discountAmount: line.discountAmount || "0",
-            taxRate: String(product.taxRate),
-          }
-          : line,
-      ),
+      lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultDocumentPrice(current.type, product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
     }));
     setSelectedDocumentLineIndex(index);
     setDocumentSearchLineIndex(null);
@@ -2186,24 +2570,26 @@ function App() {
     focusDocumentQuantity(index);
   }
 
-  function applyClientCodeSelection(code: string) {
+  function applyClientCodeSelection(code) {
     const normalizedCode = code.trim().toUpperCase();
     setDocumentClientCode(normalizedCode);
-
     if (!normalizedCode) {
-      setDocumentForm((current) => ({ ...current, clientId: "" }));
+      setDocumentForm(current => ({
+        ...current,
+        clientId: ""
+      }));
       return;
     }
-
-    const matchedClient = clients.find((item) => item.code.toUpperCase() === normalizedCode);
-
+    const matchedClient = clients.find(item => item.code.toUpperCase() === normalizedCode);
     if (!matchedClient) {
       setError(`Client code not found: ${normalizedCode}`);
       return;
     }
-
     setError(null);
-    setDocumentForm((current) => ({ ...current, clientId: matchedClient.id }));
+    setDocumentForm(current => ({
+      ...current,
+      clientId: matchedClient.id
+    }));
   }
 
   function closeSelector() {
@@ -2213,44 +2599,56 @@ function App() {
     setSalesSearchLineIndex(null);
   }
 
-  function openProductSelector(index: number) {
+  function openProductSelector(index) {
     setSelectedDocumentLineIndex(index);
     setDocumentSearchLineIndex(index);
     setSelectorSearch(documentForm.lines[index]?.entryCode ?? "");
     setSelectorModal("product");
   }
 
-  function openPurchaseProductSelector(index: number) {
+  function openPurchaseProductSelector(index) {
     setPurchaseSelectedLineIndex(index);
     setPurchaseSearchLineIndex(index);
     setSelectorSearch(purchaseForm.items[index]?.entryCode ?? "");
     setSelectorModal("purchase-product");
   }
 
-  function openSalesProductSelector(index: number) {
+  function openSalesProductSelector(index) {
     setSalesSelectedLineIndex(index);
     setSalesSearchLineIndex(index);
     setSelectorSearch(salesForm.items[index]?.entryCode ?? "");
     setSelectorModal("sales-product");
   }
 
-  function applyPurchaseSupplierSelection(supplier: SupplierRecord) {
-    setPurchaseForm((current) => ({ ...current, supplierId: supplier.id }));
+  function applyPurchaseSupplierSelection(supplier) {
+    setPurchaseForm(current => ({
+      ...current,
+      supplierId: supplier.id
+    }));
     closeSelector();
   }
 
-  function applyPurchaseWarehouseSelection(warehouse: WarehouseRecord) {
-    setPurchaseForm((current) => ({ ...current, warehouseId: warehouse.id }));
+  function applyPurchaseWarehouseSelection(warehouse) {
+    setPurchaseForm(current => ({
+      ...current,
+      warehouseId: warehouse.id
+    }));
     closeSelector();
   }
 
-  function applySalesClientSelection(client: ClientRecord) {
-    setSalesForm((current) => ({ ...current, clientId: client.id }));
+  function applySalesClientSelection(client) {
+    setSalesForm(current => ({
+      ...current,
+      clientId: client.id
+    }));
     closeSelector();
   }
 
-  function applySalesWarehouseSelection(warehouse: WarehouseRecord) {
-    setSalesForm((current) => ({ ...current, warehouseId: warehouse.id }));
+  function applySalesWarehouseSelection(warehouse) {
+    setSalesForm(current => ({
+      ...current,
+      warehouseId: warehouse.id
+    }));
     closeSelector();
   }
 
@@ -2258,11 +2656,9 @@ function App() {
     if (selectorModal?.startsWith("purchase-")) {
       return purchaseForm.warehouseId;
     }
-
     if (selectorModal?.startsWith("sales-")) {
       return salesForm.warehouseId;
     }
-
     return documentForm.warehouseId;
   }
 
@@ -2288,15 +2684,11 @@ function App() {
   }
 
   function selectorColumnLabel() {
-    return selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product"
-      ? "Barcode / Stock"
-      : "Ville / Site";
+    return selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product" ? "Barcode / Stock" : "Ville / Site";
   }
 
   function selectorPlaceholder() {
-    return selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product"
-      ? "Code, designation ou barcode"
-      : "Recherche rapide";
+    return selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product" ? "Code, designation ou barcode" : "Recherche rapide";
   }
 
   function submitSelectorFirstResult() {
@@ -2305,56 +2697,56 @@ function App() {
         applyProductSelectionToPurchaseLine(selectorProducts[0], purchaseSearchLineIndex ?? purchaseSelectedLineIndex);
         return;
       }
-
       if (selectorModal === "sales-product") {
         applyProductSelectionToSalesLine(selectorProducts[0], salesSearchLineIndex ?? salesSelectedLineIndex);
         return;
       }
-
       applyProductSelectionToDocumentLine(selectorProducts[0], documentSearchLineIndex ?? selectedDocumentLineIndex);
       return;
     }
-
     if ((selectorModal === "client" || selectorModal === "sales-client") && selectorClients[0]) {
       if (selectorModal === "sales-client") {
         applySalesClientSelection(selectorClients[0]);
         return;
       }
-
-      setDocumentForm({ ...documentForm, clientId: selectorClients[0].id });
+      setDocumentForm({
+        ...documentForm,
+        clientId: selectorClients[0].id
+      });
       setDocumentClientCode(selectorClients[0].code);
       closeSelector();
       return;
     }
-
     if ((selectorModal === "supplier" || selectorModal === "purchase-supplier") && selectorSuppliers[0]) {
       if (selectorModal === "purchase-supplier") {
         applyPurchaseSupplierSelection(selectorSuppliers[0]);
         return;
       }
-
-      setDocumentForm({ ...documentForm, supplierId: selectorSuppliers[0].id });
+      setDocumentForm({
+        ...documentForm,
+        supplierId: selectorSuppliers[0].id
+      });
       closeSelector();
       return;
     }
-
     if ((selectorModal === "warehouse" || selectorModal === "purchase-warehouse" || selectorModal === "sales-warehouse") && selectorWarehouses[0]) {
       if (selectorModal === "purchase-warehouse") {
         applyPurchaseWarehouseSelection(selectorWarehouses[0]);
         return;
       }
-
       if (selectorModal === "sales-warehouse") {
         applySalesWarehouseSelection(selectorWarehouses[0]);
         return;
       }
-
-      setDocumentForm({ ...documentForm, warehouseId: selectorWarehouses[0].id });
+      setDocumentForm({
+        ...documentForm,
+        warehouseId: selectorWarehouses[0].id
+      });
       closeSelector();
     }
   }
 
-  async function openBusinessDocument(id: string, options?: { preview?: boolean; separateWindow?: boolean; mode?: "view" | "edit" }) {
+  async function openBusinessDocument(id, options) {
     try {
       if (window.desktopBridge && runtime.isDesktop && options?.separateWindow) {
         await window.desktopBridge.openSectionWindow("documents", {
@@ -2363,25 +2755,26 @@ function App() {
           entityId: id,
           documentId: id,
           preview: options.preview ? "1" : "0",
-          mode: options.mode ?? "view",
+          mode: options.mode ?? "view"
         });
         return;
       }
-
       setError(null);
-      const existing = businessDocuments.find((item) => item.id === id);
-      const document = existing ?? await api.getBusinessDocument(id);
+      const existing = businessDocuments.find(item => item.id === id);
+      const document = existing ?? (await api.getBusinessDocument(id));
       loadDocumentIntoEditor(document, options?.mode === "edit" ? "edit" : "view");
-
       if (options?.preview) {
-        openInternalPreview({ kind: "business-document", id });
+        openInternalPreview({
+          kind: "business-document",
+          id
+        });
       }
     } catch (openError) {
       setError(openError instanceof Error ? openError.message : "Erreur ouverture document");
     }
   }
 
-  function openInternalPreview(source: PrintPreviewSource) {
+  function openInternalPreview(source) {
     setError(null);
     setPrintPageIndex(0);
     setPrintCopies("1");
@@ -2400,33 +2793,27 @@ function App() {
     if (!selectedDocumentId || !session) {
       return;
     }
-
-    const approver = users.find((item) => item.id === documentValidationUserId) ?? null;
+    const approver = users.find(item => item.id === documentValidationUserId) ?? null;
     if (!approver) {
       setError("Choisissez un utilisateur pour valider le document.");
       return;
     }
-
     try {
       setDocumentValidationLoading(true);
       setError(null);
       setMessage(null);
-
       let approvalToken = documentAuthorizationToken;
       let approvedUserId = documentAuthorizedUserId;
       let approvedUserName = documentAuthorizedByName;
-
       if (!(documentEditAuthorized && documentAuthorizationToken && documentAuthorizedUserId === approver.id)) {
         if (!documentValidationPassword.trim()) {
           setError("Mot de passe requis pour valider le document.");
           return;
         }
-
         const authResult = await createApi(runtime.apiBaseUrl).login({
           email: approver.email,
-          password: documentValidationPassword,
+          password: documentValidationPassword
         });
-
         approvalToken = authResult.token;
         approvedUserId = authResult.user.id;
         approvedUserName = authResult.user.fullName;
@@ -2435,14 +2822,11 @@ function App() {
         setDocumentAuthorizedByName(authResult.user.fullName);
         setDocumentAuthorizationToken(authResult.token);
       }
-
-      const approvalApi = createApi(runtime.apiBaseUrl, approvalToken ?? undefined);
+      const approvalApi = createApi(runtime.apiBaseUrl, approvalToken ?? void 0);
       await approvalApi.validateBusinessDocument(selectedDocumentId);
-
       await reload(runtime.apiBaseUrl, session.token);
       const updatedDocument = await api.getBusinessDocument(selectedDocumentId);
       loadDocumentIntoEditor(updatedDocument, "view");
-
       setDocumentValidationPassword("");
       if (approvedUserId) {
         setDocumentValidationUserId(approvedUserId);
@@ -2456,25 +2840,22 @@ function App() {
   }
 
   async function confirmDocumentEditingAccess() {
-    const approver = users.find((item) => item.id === documentValidationUserId) ?? null;
+    const approver = users.find(item => item.id === documentValidationUserId) ?? null;
     if (!approver) {
       setError("Choisissez un utilisateur pour autoriser la saisie.");
       return;
     }
-
     if (!documentValidationPassword.trim()) {
       setError("Mot de passe requis pour autoriser la saisie.");
       return;
     }
-
     try {
       setDocumentValidationLoading(true);
       setError(null);
       const authResult = await createApi(runtime.apiBaseUrl).login({
         email: approver.email,
-        password: documentValidationPassword,
+        password: documentValidationPassword
       });
-
       setDocumentValidationUserId(authResult.user.id);
       setDocumentEditAuthorized(true);
       setDocumentAuthorizedUserId(authResult.user.id);
@@ -2493,9 +2874,8 @@ function App() {
     }
   }
 
-  function handleDocumentValidationUserChange(userId: string) {
+  function handleDocumentValidationUserChange(userId) {
     setDocumentValidationUserId(userId);
-
     if (documentAuthorizedUserId && userId !== documentAuthorizedUserId) {
       setDocumentValidationPassword("");
       setDocumentEditAuthorized(false);
@@ -2506,40 +2886,43 @@ function App() {
   }
 
   useEffect(() => {
-    if (pendingPurchasePreviewId && purchaseInvoices.some((invoice) => invoice.id === pendingPurchasePreviewId)) {
-      openInternalPreview({ kind: "purchase-invoice", id: pendingPurchasePreviewId });
+    if (pendingPurchasePreviewId && purchaseInvoices.some(invoice => invoice.id === pendingPurchasePreviewId)) {
+      openInternalPreview({
+        kind: "purchase-invoice",
+        id: pendingPurchasePreviewId
+      });
       setPendingPurchasePreviewId(null);
     }
   }, [pendingPurchasePreviewId, purchaseInvoices]);
 
   useEffect(() => {
-    if (pendingSalesPreviewId && salesInvoices.some((invoice) => invoice.id === pendingSalesPreviewId)) {
-      openInternalPreview({ kind: "sales-invoice", id: pendingSalesPreviewId });
+    if (pendingSalesPreviewId && salesInvoices.some(invoice => invoice.id === pendingSalesPreviewId)) {
+      openInternalPreview({
+        kind: "sales-invoice",
+        id: pendingSalesPreviewId
+      });
       setPendingSalesPreviewId(null);
     }
   }, [pendingSalesPreviewId, salesInvoices]);
 
-  function commitDocumentLine(index: number) {
+  function commitDocumentLine(index) {
     const line = documentForm.lines[index];
-
     if (!line?.productId) {
       return;
     }
-
     if (!line.quantity || Number(line.quantity) <= 0) {
       return;
     }
-
-    setDocumentForm((current) => {
+    setDocumentForm(current => {
       const isLastLine = index === current.lines.length - 1;
-
       if (isLastLine) {
         return {
           ...current,
-          lines: [...current.lines, { ...emptyInvoiceLine }],
+          lines: [...current.lines, {
+            ...emptyInvoiceLine
+          }]
         };
       }
-
       return current;
     });
     const nextIndex = Math.min(index + 1, documentForm.lines.length);
@@ -2549,164 +2932,140 @@ function App() {
 
   function openNewClientEditor() {
     if (window.desktopBridge && runtime.isDesktop) {
-      void window.desktopBridge.openSectionWindow("clients", { standalone: "1", view: "new" });
+      void window.desktopBridge.openSectionWindow("clients", {
+        standalone: "1",
+        view: "new"
+      });
       return;
     }
-
     setEditingClientId(null);
     setClientTab("details");
     setClientForm(createEmptyClient());
-    navigateRoute({ section: "clients", view: "new", entityId: null, documentType: null });
-    void api.getNextClientCode()
-      .then((result) => setClientForm((current) => ({ ...current, code: normalizeClientCodeValue(result.code) })))
-      .catch(() => undefined);
+    navigateRoute({
+      section: "clients",
+      view: "new",
+      entityId: null,
+      documentType: null
+    });
+    void api.getNextClientCode().then(result => setClientForm(current => ({
+      ...current,
+      code: normalizeClientCodeValue(result.code)
+    }))).catch(() => void 0);
   }
 
-  function openEditClientEditor(client: ClientRecord) {
+  function openEditClientEditor(client) {
     if (window.desktopBridge && runtime.isDesktop) {
-      void window.desktopBridge.openSectionWindow("clients", { standalone: "1", view: "edit", entityId: client.id });
+      void window.desktopBridge.openSectionWindow("clients", {
+        standalone: "1",
+        view: "edit",
+        entityId: client.id
+      });
       return;
     }
-
     setEditingClientId(client.id);
     setClientTab("details");
     setClientForm(mapClientToForm(client));
-    navigateRoute({ section: "clients", view: "edit", entityId: client.id, documentType: null });
+    navigateRoute({
+      section: "clients",
+      view: "edit",
+      entityId: client.id,
+      documentType: null
+    });
   }
 
   function closeClientEditor() {
     setEditingClientId(null);
     setClientTab("details");
     setClientForm(createEmptyClient());
-    closeStandaloneOrNavigate({ section: "clients", view: "overview", entityId: null, documentType: null });
+    closeStandaloneOrNavigate({
+      section: "clients",
+      view: "overview",
+      entityId: null,
+      documentType: null
+    });
   }
 
-  function openClientDetails(clientId: string) {
+  function openClientDetails(clientId) {
     if (window.desktopBridge && runtime.isDesktop) {
-      void window.desktopBridge.openSectionWindow("clients", { standalone: "1", view: "view", entityId: clientId });
+      void window.desktopBridge.openSectionWindow("clients", {
+        standalone: "1",
+        view: "view",
+        entityId: clientId
+      });
       return;
     }
-
     setClientWorkspaceId(clientId);
-    navigateRoute({ section: "clients", view: "view", entityId: clientId, documentType: null });
+    navigateRoute({
+      section: "clients",
+      view: "view",
+      entityId: clientId,
+      documentType: null
+    });
   }
 
-  function openSupplierEditor(supplier?: SupplierRecord) {
+  function openSupplierEditor(supplier) {
     if (window.desktopBridge && runtime.isDesktop) {
       void window.desktopBridge.openSectionWindow("suppliers", {
         standalone: "1",
         view: supplier ? "edit" : "new",
-        ...(supplier ? { entityId: supplier.id } : {}),
+        ...(supplier ? {
+          entityId: supplier.id
+        } : {})
       });
       return;
     }
-
     if (supplier) {
       setEditingSupplierId(supplier.id);
       setSupplierForm(mapSupplierToForm(supplier));
-      navigateRoute({ section: "suppliers", view: "edit", entityId: supplier.id, documentType: null });
+      navigateRoute({
+        section: "suppliers",
+        view: "edit",
+        entityId: supplier.id,
+        documentType: null
+      });
     } else {
       setEditingSupplierId(null);
       setSupplierForm(emptySupplier);
-      navigateRoute({ section: "suppliers", view: "new", entityId: null, documentType: null });
+      navigateRoute({
+        section: "suppliers",
+        view: "new",
+        entityId: null,
+        documentType: null
+      });
     }
   }
 
-  function openSupplierDetails(supplier: SupplierRecord) {
+  function openSupplierDetails(supplier) {
     if (window.desktopBridge && runtime.isDesktop) {
       void window.desktopBridge.openSectionWindow("suppliers", {
         standalone: "1",
         view: "view",
-        entityId: supplier.id,
+        entityId: supplier.id
       });
       return;
     }
-
     setEditingSupplierId(supplier.id);
     setSupplierForm(mapSupplierToForm(supplier));
-    navigateRoute({ section: "suppliers", view: "view", entityId: supplier.id, documentType: null });
+    navigateRoute({
+      section: "suppliers",
+      view: "view",
+      entityId: supplier.id,
+      documentType: null
+    });
   }
 
   function closeSupplierEditor() {
     setEditingSupplierId(null);
     setSupplierForm(emptySupplier);
-    closeStandaloneOrNavigate({ section: "suppliers", view: "overview", entityId: null, documentType: null });
+    closeStandaloneOrNavigate({
+      section: "suppliers",
+      view: "overview",
+      entityId: null,
+      documentType: null
+    });
   }
 
-  function validateProductForm() {
-    const errors: Partial<Record<keyof typeof productForm, string>> = {};
-    const code = productForm.code.trim();
-    const name = productForm.name.trim();
 
-    if (!code) {
-      errors.code = "Le code article est obligatoire.";
-    } else if (code.length > 32) {
-      errors.code = "Le code article ne peut pas depasser 32 caracteres.";
-    }
-
-    if (!name) {
-      errors.name = "La designation est obligatoire.";
-    } else if (name.length < 2) {
-      errors.name = "La designation est trop courte.";
-    }
-
-    if (!productForm.categoryId) {
-      errors.categoryId = "Veuillez choisir une categorie.";
-    }
-
-    const purchasePrice = Number(productForm.purchasePrice);
-    const wholesalePrice = Number(productForm.wholesalePrice);
-    const retailPrice = Number(productForm.retailPrice);
-    const reorderPoint = Number(productForm.reorderPoint);
-    const taxRate = Number(productForm.taxRate);
-
-    if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
-      errors.purchasePrice = "Le prix d'achat doit etre positif.";
-    }
-    if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) {
-      errors.wholesalePrice = "Le prix de vente doit etre positif.";
-    }
-    if (!Number.isFinite(retailPrice) || retailPrice < 0) {
-      errors.retailPrice = "Le prix detail doit etre positif.";
-    }
-    if (!Number.isFinite(reorderPoint) || reorderPoint < 0) {
-      errors.reorderPoint = "Le stock minimum doit etre positif.";
-    }
-    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
-      errors.taxRate = "La TVA doit etre comprise entre 0 et 100.";
-    }
-
-    if (Number.isFinite(wholesalePrice) && Number.isFinite(purchasePrice) && wholesalePrice > 0 && purchasePrice > wholesalePrice) {
-      errors.wholesalePrice = "Le prix de vente est inferieur au prix d'achat.";
-    }
-
-    return errors;
-  }
-
-  async function persistProductForm() {
-    const fieldErrors = validateProductForm();
-    setProductFormErrors(fieldErrors);
-    if (Object.keys(fieldErrors).length > 0) {
-      setError("Veuillez corriger les champs surlignes avant d'enregistrer.");
-      return;
-    }
-
-    const payload = {
-      ...productForm,
-      code: productForm.code.trim(),
-      name: productForm.name.trim(),
-      barcode: productForm.barcode.trim() || null,
-      description: productForm.description.trim() || null,
-      packagingFormat: productForm.packagingFormat.trim() || null,
-      purchasePrice: Number(productForm.purchasePrice),
-      wholesalePrice: Number(productForm.wholesalePrice),
-      retailPrice: Number(productForm.retailPrice),
-      reorderPoint: Number(productForm.reorderPoint),
-      taxRate: Number(productForm.taxRate),
-    };
-    editingProductId ? await api.updateProduct(editingProductId, payload) : await api.createProduct(payload);
-    closeProductEditor();
-  }
 
   function openProductEditor(product?: ProductRecord) {
     if (window.desktopBridge && runtime.isDesktop) {
@@ -2720,13 +3079,9 @@ function App() {
 
     if (product) {
       setEditingProductId(product.id);
-      setProductForm(mapProductToForm(product));
-      setProductFormErrors({});
       navigateRoute({ section: "products", view: "edit", entityId: product.id, documentType: null });
     } else {
       setEditingProductId(null);
-      setProductForm(emptyProduct);
-      setProductFormErrors({});
       navigateRoute({ section: "products", view: "new", entityId: null, documentType: null });
     }
   }
@@ -2746,17 +3101,11 @@ function App() {
     }
 
     setEditingProductId(product.id);
-    setProductTab("tarifs");
-    setProductForm(mapProductToForm(product));
-    setProductFormErrors({});
     navigateRoute({ section: "products", view: "view", entityId: product.id, documentType: null });
   }
 
   function closeProductEditor() {
     setEditingProductId(null);
-    setProductTab("tarifs");
-    setProductForm(emptyProduct);
-    setProductFormErrors({});
     closeStandaloneOrNavigate({ section: "products", view: "overview", entityId: null, documentType: null });
   }
 
@@ -3128,10 +3477,8 @@ function App() {
   function openProductFamilyDialog(productId: string) {
     const product = products.find((item) => item.id === productId);
     setProductContextMenu(null);
-    if (product) {
-      setProductForm(mapProductToForm(product));
-    }
     setProductFamilyProductId(productId);
+    setProductFamilyCategoryId(product?.categoryId ?? null);
   }
 
   function startNewDocumentEditorLocal(type = "DELIVERY_NOTE") {
@@ -3287,7 +3634,62 @@ function App() {
   const filteredBusinessDocuments = useMemo(() => businessDocuments.filter((item) => `${item.documentNumber} ${item.type} ${item.clientName ?? ""} ${item.supplierName ?? ""}`.toLowerCase().includes(normalizedSearch)), [businessDocuments, normalizedSearch]);
   const filteredCategories = useMemo(() => categories.filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(normalizedSearch)), [categories, normalizedSearch]);
   const filteredWarehouses = useMemo(() => warehouses.filter((item) => `${item.code} ${item.name} ${item.location ?? ""}`.toLowerCase().includes(normalizedSearch)), [warehouses, normalizedSearch]);
-  const filteredProducts = useMemo(() => products.filter((item) => `${item.code} ${item.name} ${item.categoryName} ${item.barcode ?? ""}`.toLowerCase().includes(normalizedSearch)), [products, normalizedSearch]);
+  const filteredProducts = useMemo(() => {
+    const matchesSearch = (item) => `${item.code} ${item.name} ${item.categoryName} ${item.barcode ?? ""}`.toLowerCase().includes(normalizedSearch);
+    const matchesCategory = (item) => productCategoryFilter === "all" || item.categoryName === productCategoryFilter;
+    const matchesStatus = (item) => productStatusFilter === "all" || (productStatusFilter === "active" ? item.isActive : !item.isActive);
+    const matchesStock = (item) => {
+      if (productStockFilter === "all") {
+        return true;
+      }
+
+      if (productStockFilter === "out") {
+        return item.totalStock <= 0;
+      }
+
+      if (productStockFilter === "low") {
+        return item.totalStock > 0 && item.totalStock <= item.reorderPoint;
+      }
+
+      return item.totalStock > item.reorderPoint;
+    };
+
+    const direction = productSortDir === "asc" ? 1 : -1;
+    const sorted = products.filter((item) => matchesSearch(item) && matchesCategory(item) && matchesStatus(item) && matchesStock(item));
+
+    sorted.sort((a, b) => {
+      const aValue = productSortKey === "isActive" ? (a.isActive ? 1 : 0) : a[productSortKey];
+      const bValue = productSortKey === "isActive" ? (b.isActive ? 1 : 0) : b[productSortKey];
+
+      if (typeof aValue === "number" && typeof bValue === "number") {
+        return (aValue - bValue) * direction;
+      }
+
+      return String(aValue ?? "").localeCompare(String(bValue ?? ""), "fr") * direction;
+    });
+
+    return sorted;
+  }, [products, normalizedSearch, productCategoryFilter, productStatusFilter, productStockFilter, productSortKey, productSortDir]);
+
+  const hasActiveProductFilters = productCategoryFilter !== "all" || productStatusFilter !== "all" || productStockFilter !== "all" || search.trim() !== "";
+
+  const clearProductFilters = () => {
+    setProductCategoryFilter("all");
+    setProductStatusFilter("all");
+    setProductStockFilter("all");
+    setSearch("");
+  };
+
+  const toggleProductSort = (key: string) => {
+    if (productSortKey === key) {
+      setProductSortDir((current) => (current === "asc" ? "desc" : "asc"));
+    } else {
+      setProductSortKey(key);
+      setProductSortDir("asc");
+    }
+  };
+
+  const productSortArrow = (key: string) => (productSortKey === key ? (productSortDir === "asc" ? "↑" : "↓") : "");
   const filteredLevels = useMemo(() => stockLevels.filter((item) => `${item.productCode} ${item.productName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [stockLevels, normalizedSearch]);
   const filteredMovements = useMemo(() => stockMovements.filter((item) => `${item.productName} ${item.warehouseName} ${item.type}`.toLowerCase().includes(normalizedSearch)), [stockMovements, normalizedSearch]);
   const registryPageSize = 50;
@@ -3322,10 +3724,6 @@ function App() {
   const selectedProductForHistory = productHistoryProductId ? products.find((item) => item.id === productHistoryProductId) ?? null : null;
   const selectedProductMovementRows = productHistoryProductId ? stockMovements.filter((item) => item.productId === productHistoryProductId) : [];
   const selectedProductForFamily = productFamilyProductId ? products.find((item) => item.id === productFamilyProductId) ?? null : null;
-  const currentEditingProduct = editingProductId ? products.find((item) => item.id === editingProductId) ?? null : null;
-  const currentEditingProductCategoryName = productForm.categoryId
-    ? categories.find((item) => item.id === productForm.categoryId)?.name ?? "-"
-    : "-";
   const isPurchaseReadOnlyView = active === "purchases" && route.view === "view";
   const isSalesReadOnlyView = active === "sales" && route.view === "view";
   const isSupplierReadOnlyView = active === "suppliers" && route.view === "view";
@@ -3999,7 +4397,18 @@ function App() {
       <>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>#</th><th>Code</th><th>Designation</th><th>Qte</th><th>PU Brut</th><th>Remise</th><th>PU HT</th><th>Total HT</th></tr></thead>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Code</th>
+                <th>Designation</th>
+                <th>Qte</th>
+                <th>PU Brut</th>
+                <th>Remise</th>
+                <th>PU HT</th>
+                <th>Total HT</th>
+              </tr>
+            </thead>
             <tbody>
               {activePrintPage.lines.map((line, index) => (
                 <tr key={`${line.code}-${line.name}-${line.quantity}-${index}`}>
@@ -4014,13 +4423,20 @@ function App() {
                 </tr>
               ))}
             </tbody>
+
           </table>
         </div>
-        <div className="print-sheet-bottom">
-          <div>
-            <strong>Detail TVA</strong>
+
+        {previewTaxBreakdown.length > 0 ? (
+          <div className="table-wrap">
             <table>
-              <thead><tr><th>Taux</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Taux</th>
+                  <th>Mt HT</th>
+                  <th>Mt TVA</th>
+                </tr>
+              </thead>
               <tbody>
                 {previewTaxBreakdown.map((row) => (
                   <tr key={`preview-tax-${row.rate}`}>
@@ -4032,13 +4448,14 @@ function App() {
               </tbody>
             </table>
           </div>
-          <div className="print-totals">
-            <div><span>Total Brut</span><strong>{money(previewGrossAmount)}</strong></div>
-            <div><span>Total Remise</span><strong>{money(previewDiscountAmount)}</strong></div>
-            <div><span>Total HT</span><strong>{money(previewSubtotalAmount)}</strong></div>
-            <div><span>Total TVA</span><strong>{money(previewTaxAmount)}</strong></div>
-            <div><span>Net</span><strong>{money(previewNetAmount)}</strong></div>
-          </div>
+        ) : null}
+
+        <div className="print-totals">
+          <div><span>Total Brut</span><strong>{money(previewGrossAmount)}</strong></div>
+          <div><span>Total Remise</span><strong>{money(previewDiscountAmount)}</strong></div>
+          <div><span>Total HT</span><strong>{money(previewSubtotalAmount)}</strong></div>
+          <div><span>Total TVA</span><strong>{money(previewTaxAmount)}</strong></div>
+          <div><span>Net</span><strong>{money(previewNetAmount)}</strong></div>
         </div>
       </>
     );
@@ -4125,74 +4542,129 @@ function App() {
     setRegistryPages((current) => ({ ...current, [active]: 1 }));
   }, [active, normalizedSearch]);
 
+  function renderBootScreen() {
+    return (
+      <main className="boot-screen">
+        <div className="boot-pattern" aria-hidden="true" />
+        <div className="boot-card">
+          <div className="boot-logo-ring" aria-hidden="true">
+            <div className="boot-logo"><Icon name="products" /></div>
+          </div>
+          <p className="boot-eyebrow">Grossiste ERP</p>
+          <h1>Papeterie en gros</h1>
+          {error ? (
+            <div className="boot-error">
+              <p className="boot-error-title">Connexion impossible</p>
+              <p className="boot-error-message">{error}</p>
+              <button className="button secondary boot-logout" type="button" onClick={() => void handleLogout()}>
+                Fermer la session
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="boot-progress" role="progressbar" aria-label="Chargement">
+                <div className="boot-progress-bar" />
+              </div>
+              <p className="boot-status">
+                Chargement de votre espace de travail
+                <span className="boot-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+              </p>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
+
   if (loading) {
-    return <main className="shell"><section className="hero"><h1>Loading production workspace</h1></section></main>;
+    return renderBootScreen();
   }
 
-  if (!session) {
+  if (!session || isLoginWindow) {
     return (
-      <main className="shell auth-shell">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">Grossiste ERP</p>
-            <h1>Secure desktop access</h1>
-            <p className="lead">Sign in to the wholesale stationery workspace and keep the application linked to the right server.</p>
+      <main className="auth-page">
+        <div className="auth-card">
+          <div className="auth-card-header">
+
+            <p className="auth-eyebrow-dark">Grossiste ERP</p>
+            <h1>Connexion</h1>
+            <p className="auth-sub">Entrez vos identifiants pour ouvrir l'espace de travail.</p>
           </div>
-          <div className="status-pill">{runtime.isDesktop ? "Desktop mode" : "Browser mode"}</div>
-        </section>
 
-        {error ? <div className="inline-alert">{error}</div> : null}
-        {message ? <div className="inline-success">{message}</div> : null}
+          {error ? <div className="inline-alert">{error}</div> : null}
+          {message ? <div className="inline-success">{message}</div> : null}
 
-        <section className="content-grid login-grid">
-          <article className="panel auth-card">
-            <p className="eyebrow">Sign In</p>
-            <h3>Open the business workspace</h3>
-            <div className="form-grid">
-              <Field label="Email" value={loginEmail} onChange={setLoginEmail} type="email" />
-              <Field label="Password" value={loginPassword} onChange={setLoginPassword} type="password" />
-            </div>
-            <div className="form-actions">
-              <button className="button primary" type="button" onClick={() => void handleLogin()} disabled={authLoading}>
-                {authLoading ? "Signing in..." : "Sign In"}
-              </button>
-            </div>
-          </article>
-
-          <article className="panel auth-card">
-            <p className="eyebrow">Server</p>
-            <h3>Connection settings</h3>
+          <form
+            className="auth-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleLogin();
+            }}
+          >
             <label className="field">
-              <span>API base URL</span>
-              <input className="server-input" value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} />
+              <span>Adresse e-mail</span>
+              <input
+                type="email"
+                value={loginEmail}
+                autoComplete="username"
+                onChange={(event) => setLoginEmail(event.target.value)}
+              />
             </label>
-            <div className="form-actions">
-              <button className="button secondary" type="button" onClick={saveServer}>
-                Update Server
+            <label className="field">
+              <span>Mot de passe</span>
+              <input
+                type="password"
+                value={loginPassword}
+                autoComplete="current-password"
+                onChange={(event) => setLoginPassword(event.target.value)}
+              />
+            </label>
+            <button className="button auth-submit" type="submit" disabled={authLoading}>
+              {authLoading ? "Connexion en cours..." : "Se connecter"}
+            </button>
+          </form>
+
+          <details className="auth-server-settings">
+            <summary>Parametres du serveur</summary>
+            <div className="auth-server-body">
+              <label className="field">
+                <span>Adresse API</span>
+                <input className="server-input" value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} />
+              </label>
+              <button className="button secondary auth-server-save" type="button" onClick={saveServer}>
+                Mettre a jour
               </button>
+              <p className="panel-subtle">Utilisez l'adresse du serveur central lorsque plusieurs PC accedent a la meme base de donnees.</p>
             </div>
-            <p className="panel-subtle">Use the central server address when multiple PCs connect to the same business database.</p>
-          </article>
-        </section>
+          </details>
+        </div>
+
+        <div className="auth-page-footer">
+          <span className="auth-mode-pill">{runtime.isDesktop ? "Application desktop" : "Mode navigateur"}</span>
+          <span className="auth-locale">Tunisie</span>
+        </div>
       </main>
     );
   }
 
-  if (!dashboard) {
-    return (
-      <main className="shell">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">Grossiste ERP</p>
-            <h1>Database connection needed</h1>
-            <p className="lead">{error ?? "The API is not connected to PostgreSQL yet."}</p>
-          </div>
-          <button className="button secondary" type="button" onClick={() => void handleLogout()}>
-            Close Session
-          </button>
-        </section>
-      </main>
-    );
+  async function downloadExportBlob(exportPromise: Promise<Blob>, filename: string) {
+    try {
+      const blob = await exportPromise;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (downloadError) {
+      setError(downloadError instanceof Error ? downloadError.message : "Export failed");
+    }
+  }
+
+  if (!dashboard && !isStandaloneFeatureWindow) {
+    return renderBootScreen();
   }
 
   const userInitials = session.user.fullName
@@ -4208,7 +4680,7 @@ function App() {
       sidebarCollapsed && !isStandaloneFeatureWindow ? "sidebar-is-collapsed" : "",
     ].filter(Boolean).join(" ")}>
       {!isStandaloneFeatureWindow ? (
-        <aside className={sidebarCollapsed ? "sidebar sidebar-collapsed" : "sidebar"}>
+        <aside className={sidebarCollapsed ? "sidebar collapsed" : "sidebar"}>
           <div className="sidebar-brand-lockup">
             <div className="brand-badge"><Icon name="products" /></div>
             <div className="sidebar-brand-copy">
@@ -4239,14 +4711,13 @@ function App() {
           </nav>
 
           <div className="sidebar-footer">
-            <span>{runtime.isDesktop ? "Desktop app" : "Browser mode"}</span>
-            <span>{runtime.apiBaseUrl}</span>
-            <button className="button secondary sidebar-button sidebar-collapse-button" type="button" onClick={() => setSidebarCollapsed((current) => !current)}>
-              <Icon name={sidebarCollapsed ? "chevron-right" : "chevron-left"} />
-              <span>{sidebarCollapsed ? "Ouvrir" : "Reduire"}</span>
-            </button>
-            <button className="button secondary sidebar-button" type="button" onClick={() => void handleLogout()}>
-              Sign Out
+            <div className="sidebar-meta-stack">
+              <span>{runtime.isDesktop ? "Desktop app" : "Browser mode"}</span>
+              <span>{runtime.apiBaseUrl}</span>
+            </div>
+            <button className="button secondary sidebar-button sidebar-logout-button" type="button" onClick={() => void handleLogout()}>
+              <Icon name="logout" />
+              <span>Sign Out</span>
             </button>
           </div>
         </aside>
@@ -4327,24 +4798,6 @@ function App() {
                         </button>
                       </div>
                     </header>
-
-                    <section className="caisse-metric-grid" aria-label="Indicateurs operationnels">
-                      {dashboard.metrics.filter((metric) => dashboardOperationalMetricKeys.has(metric.key)).map((metric) => {
-                        const metricIcon = metricIconFor(metric.key);
-                        const isAlert = metric.trend === "down";
-                        return (
-                          <article className={"caisse-metric-card" + (isAlert ? " is-alert" : "")} key={metric.key}>
-                            <span className={"caisse-metric-icon" + (isAlert ? " is-alert" : "")} aria-hidden="true">
-                              <Icon name={metricIcon} />
-                            </span>
-                            <div className="caisse-metric-meta">
-                              <p className="caisse-metric-label">{metric.label}</p>
-                              <strong>{metric.value}</strong>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </section>
 
                     <section className="caisse-panel" aria-label="Actions rapides">
                       <div className="caisse-panel-head">
@@ -4666,7 +5119,7 @@ function App() {
                           editingRoleId ? await api.updateRole(editingRoleId, roleForm) : await api.createRole(roleForm);
                           setRoleForm(emptyRole);
                           setEditingRoleId(null);
-                        }, "Role saved")}
+                        }, "Role saved", ["roles"])}
                       >
                         Save Role
                       </button>
@@ -4692,7 +5145,7 @@ function App() {
                               <td>{item.isSystem ? "System" : "Custom"}</td>
                               <td className="row-actions">
                                 <button type="button" onClick={() => { setEditingRoleId(item.id); setRoleForm({ code: item.code, name: item.name, description: item.description ?? "" }); }}>Edit</button>
-                                {!item.isSystem ? <button type="button" onClick={() => void mutate(() => api.deleteRole(item.id), "Role deleted")}>Delete</button> : null}
+                                {!item.isSystem ? <button type="button" onClick={() => void mutate(() => api.deleteRole(item.id), "Role deleted", ["roles"])}>Delete</button> : null}
                               </td>
                             </tr>
                           ))}
@@ -4742,7 +5195,7 @@ function App() {
 
                           setUserForm(emptyUser);
                           setEditingUserId(null);
-                        }, "User saved")}
+                        }, "User saved", ["users"])}
                       >
                         Save User
                       </button>
@@ -4823,7 +5276,7 @@ function App() {
                               <td className="row-actions">
                                 <button type="button" onClick={() => openClientDetails(item.id)}>View</button>
                                 <button type="button" onClick={() => openEditClientEditor(item)}>Edit</button>
-                                <button type="button" onClick={() => void mutate(() => api.deleteClient(item.id), "Client deleted")}>Delete</button>
+                                <button type="button" onClick={() => void mutate(() => api.deleteClient(item.id), "Client deleted", ["clients", "dashboard"])}>Delete</button>
                               </td>
                             </tr>
                           ))}
@@ -4847,7 +5300,7 @@ function App() {
                     </div>
                     <div className="table-wrap">
                       <table><thead><tr><th>Code</th><th>Company</th><th>City</th><th>Balance</th><th>Terms</th><th>Actions</th></tr></thead><tbody>
-                        {pagedSuppliers.map((item) => <tr key={item.id} className={supplierContextMenu?.supplierId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openSupplierContextMenu(item, event)}><td>{item.code}</td><td>{item.companyName}</td><td>{item.city ?? "-"}</td><td>{money(item.currentBalance)}</td><td>{item.paymentTerms ?? "-"}</td><td className="row-actions"><button type="button" onClick={() => openSupplierDetails(item)}>View</button><button type="button" onClick={() => openSupplierEditor(item)}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteSupplier(item.id), "Supplier deleted")}>Delete</button></td></tr>)}
+                        {pagedSuppliers.map((item) => <tr key={item.id} className={supplierContextMenu?.supplierId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openSupplierContextMenu(item, event)}><td>{item.code}</td><td>{item.companyName}</td><td>{item.city ?? "-"}</td><td>{money(item.currentBalance)}</td><td>{item.paymentTerms ?? "-"}</td><td className="row-actions"><button type="button" onClick={() => openSupplierDetails(item)}>View</button><button type="button" onClick={() => openSupplierEditor(item)}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteSupplier(item.id), "Supplier deleted", ["suppliers", "dashboard"])}>Delete</button></td></tr>)}
                       </tbody></table>
                     </div>
                     {renderRegistryPagination("suppliers", filteredSuppliers.length, supplierPage)}
@@ -4873,7 +5326,7 @@ function App() {
                         ) : (
                           <button className="toolbar-icon" type="button" disabled={!canSubmitPurchase} onClick={() => void mutate(
                             () => submitPurchaseInvoice(purchaseForm.status),
-                            purchaseForm.status === "DRAFT" ? "Brouillon achat enregistre" : "Facture achat enregistree",
+                            purchaseForm.status === "DRAFT" ? "Brouillon achat enregistre" : "Facture achat enregistree", ["purchaseInvoices", "suppliers", "stockLevels", "stockMovements", "accountLedger", "dashboard"],
                           )}><Icon name="save" /></button>
                         )}
                         <button className="toolbar-icon" type="button" disabled={isPurchaseReadOnlyView || purchaseForm.items.length <= 1} onClick={() => {
@@ -4898,330 +5351,330 @@ function App() {
                       {isPurchaseReadOnlyView ? <div className="read-only-banner">Mode consultation. Utilisez Modifier pour reprendre cette facture achat.</div> : null}
 
                       <fieldset className="document-readonly-fieldset" disabled={isPurchaseReadOnlyView}>
-                      <div className="document-header-grid">
-                        <div className="panel compact-panel">
-                          <p className="eyebrow">Achat fournisseur</p>
-                          <h3>Facture Achat</h3>
-                          <div className="form-grid">
-                            <label className="field compact-field">
-                              <span>Numero</span>
-                              <input readOnly value="Nouvel achat" />
-                            </label>
-                            <label className="field compact-field">
-                              <span>Date</span>
-                              <input type="date" value={purchaseForm.issueDate} onChange={(event) => setPurchaseForm({ ...purchaseForm, issueDate: event.target.value })} />
-                            </label>
-                            <label className="field compact-field">
-                              <span>Echeance</span>
-                              <input type="date" value={purchaseForm.dueDate} onChange={(event) => setPurchaseForm({ ...purchaseForm, dueDate: event.target.value })} />
-                            </label>
-                            <label className="field compact-field">
-                              <span>Etat</span>
-                              <select value={purchaseForm.status} onChange={(event) => setPurchaseForm({ ...purchaseForm, status: event.target.value })}>
-                                <option value="DRAFT">Brouillon</option>
-                                <option value="POSTED">Validee</option>
-                              </select>
-                            </label>
-                            <label className="field compact-field">
-                              <span>Agent</span>
-                              <input readOnly value={session.user.fullName} />
-                            </label>
+                        <div className="document-header-grid">
+                          <div className="panel compact-panel">
+                            <p className="eyebrow">Achat fournisseur</p>
+                            <h3>Facture Achat</h3>
+                            <div className="form-grid">
+                              <label className="field compact-field">
+                                <span>Numero</span>
+                                <input readOnly value="Nouvel achat" />
+                              </label>
+                              <label className="field compact-field">
+                                <span>Date</span>
+                                <input type="date" value={purchaseForm.issueDate} onChange={(event) => setPurchaseForm({ ...purchaseForm, issueDate: event.target.value })} />
+                              </label>
+                              <label className="field compact-field">
+                                <span>Echeance</span>
+                                <input type="date" value={purchaseForm.dueDate} onChange={(event) => setPurchaseForm({ ...purchaseForm, dueDate: event.target.value })} />
+                              </label>
+                              <label className="field compact-field">
+                                <span>Etat</span>
+                                <select value={purchaseForm.status} onChange={(event) => setPurchaseForm({ ...purchaseForm, status: event.target.value })}>
+                                  <option value="DRAFT">Brouillon</option>
+                                  <option value="POSTED">Validee</option>
+                                </select>
+                              </label>
+                              <label className="field compact-field">
+                                <span>Agent</span>
+                                <input readOnly value={session.user.fullName} />
+                              </label>
+                            </div>
+                          </div>
+
+                          <div className="panel compact-panel document-party-panel">
+                            <div className="document-party-grid">
+                              <div className="selector-field">
+                                <label className="field compact-field">
+                                  <span>Fournisseur</span>
+                                  <select value={purchaseForm.supplierId} onChange={(event) => setPurchaseForm({ ...purchaseForm, supplierId: event.target.value })}>
+                                    <option value="">Select</option>
+                                    {suppliers.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.companyName}</option>)}
+                                  </select>
+                                </label>
+                                <button className="field-icon-button" type="button" title="Recherche fournisseur" onClick={() => { setSelectorSearch(""); setSelectorModal("purchase-supplier"); }}>
+                                  <Icon name="search" />
+                                </button>
+                              </div>
+                              <div className="selector-field">
+                                <label className="field compact-field">
+                                  <span>Depot</span>
+                                  <select value={purchaseForm.warehouseId} onChange={(event) => setPurchaseForm({ ...purchaseForm, warehouseId: event.target.value })}>
+                                    <option value="">Select</option>
+                                    {warehouses.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
+                                  </select>
+                                </label>
+                                <button className="field-icon-button" type="button" title="Recherche depot" onClick={() => { setSelectorSearch(""); setSelectorModal("purchase-warehouse"); }}>
+                                  <Icon name="search" />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="document-party-summary">
+                              <span>Code: {purchaseCurrentSupplier?.code ?? "-"}</span>
+                              <strong>{purchaseCurrentSupplier?.companyName ?? "Aucun fournisseur"}</strong>
+                              <span>{purchaseCurrentSupplier?.address ?? "Adresse non renseignee"}</span>
+                              <span>{purchaseCurrentSupplier?.city ?? "Tunisie"}</span>
+                              <span>M.F: {purchaseCurrentSupplier?.taxRegistration ?? companyProfile?.taxRegistration ?? "-"}</span>
+                              <span>Solde: {money(purchaseCurrentSupplier?.currentBalance ?? 0)}</span>
+                              <span>Depot: {purchaseCurrentWarehouse?.name ?? "Non choisi"}</span>
+                            </div>
                           </div>
                         </div>
 
-                        <div className="panel compact-panel document-party-panel">
-                          <div className="document-party-grid">
-                            <div className="selector-field">
-                              <label className="field compact-field">
-                                <span>Fournisseur</span>
-                                <select value={purchaseForm.supplierId} onChange={(event) => setPurchaseForm({ ...purchaseForm, supplierId: event.target.value })}>
-                                  <option value="">Select</option>
-                                  {suppliers.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.companyName}</option>)}
-                                </select>
-                              </label>
-                              <button className="field-icon-button" type="button" title="Recherche fournisseur" onClick={() => { setSelectorSearch(""); setSelectorModal("purchase-supplier"); }}>
-                                <Icon name="search" />
-                              </button>
-                            </div>
-                            <div className="selector-field">
-                              <label className="field compact-field">
-                                <span>Depot</span>
-                                <select value={purchaseForm.warehouseId} onChange={(event) => setPurchaseForm({ ...purchaseForm, warehouseId: event.target.value })}>
-                                  <option value="">Select</option>
-                                  {warehouses.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
-                                </select>
-                              </label>
-                              <button className="field-icon-button" type="button" title="Recherche depot" onClick={() => { setSelectorSearch(""); setSelectorModal("purchase-warehouse"); }}>
-                                <Icon name="search" />
-                              </button>
-                            </div>
-                          </div>
-                          <div className="document-party-summary">
-                            <span>Code: {purchaseCurrentSupplier?.code ?? "-"}</span>
+                        <div className="document-strip">
+                          <div><span>Numero</span><strong>Nouvel achat</strong></div>
+                          <div><span>Total Brut</span><strong>{money(purchaseGrossAmount)}</strong></div>
+                          <div><span>TVA</span><strong>{money(purchaseTaxAmount)}</strong></div>
+                          <div><span>Net</span><strong>{money(purchaseNetAmount)}</strong></div>
+                        </div>
+
+                        <div className="document-overview-band">
+                          <div className="document-overview-chip">
+                            <span>Fournisseur</span>
                             <strong>{purchaseCurrentSupplier?.companyName ?? "Aucun fournisseur"}</strong>
-                            <span>{purchaseCurrentSupplier?.address ?? "Adresse non renseignee"}</span>
-                            <span>{purchaseCurrentSupplier?.city ?? "Tunisie"}</span>
-                            <span>M.F: {purchaseCurrentSupplier?.taxRegistration ?? companyProfile?.taxRegistration ?? "-"}</span>
-                            <span>Solde: {money(purchaseCurrentSupplier?.currentBalance ?? 0)}</span>
-                            <span>Depot: {purchaseCurrentWarehouse?.name ?? "Non choisi"}</span>
+                          </div>
+                          <div className="document-overview-chip">
+                            <span>Depot actif</span>
+                            <strong>{purchaseCurrentWarehouse?.name ?? "Non choisi"}</strong>
+                          </div>
+                          <div className="document-overview-chip">
+                            <span>Lignes</span>
+                            <strong>{purchaseDistinctProducts} article(s)</strong>
+                          </div>
+                          <div className="document-overview-chip">
+                            <span>Quantite totale</span>
+                            <strong>{purchaseTotalQuantity}</strong>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="document-strip">
-                        <div><span>Numero</span><strong>Nouvel achat</strong></div>
-                        <div><span>Total Brut</span><strong>{money(purchaseGrossAmount)}</strong></div>
-                        <div><span>TVA</span><strong>{money(purchaseTaxAmount)}</strong></div>
-                        <div><span>Net</span><strong>{money(purchaseNetAmount)}</strong></div>
-                      </div>
+                        <div className="document-finance-grid">
+                          <article className="document-finance-panel">
+                            <div className="document-finance-head">
+                              <span>Finance</span>
+                              <strong>Calcul achat</strong>
+                            </div>
+                            <div className="document-finance-body">
+                              <div><span>Total Brut</span><strong>{money(purchaseGrossAmount)}</strong></div>
+                              <div><span>Total Remises</span><strong>{money(purchaseDiscountAmount)}</strong></div>
+                              <div><span>Total HTVA</span><strong>{money(purchaseSubtotal)}</strong></div>
+                              <div><span>Total TVA</span><strong>{money(purchaseTaxAmount)}</strong></div>
+                              <div><span>Total TTC</span><strong>{money(purchaseNetAmount)}</strong></div>
+                            </div>
+                          </article>
+                          <article className="document-finance-panel compact-tax-panel">
+                            <div className="document-finance-head">
+                              <span>TVA</span>
+                              <strong>Ventilation achat</strong>
+                            </div>
+                            <div className="table-wrap compact-finance-table">
+                              <table>
+                                <thead><tr><th>Taux</th><th>Assiette</th><th>Montant TVA</th></tr></thead>
+                                <tbody>
+                                  {purchaseTaxBreakdown.map((row) => (
+                                    <tr key={`purchase-tax-top-${row.rate}`}>
+                                      <td>{row.rate.toFixed(0)}%</td>
+                                      <td>{money(row.baseAmount)}</td>
+                                      <td>{money(row.taxAmount)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            <div className="document-finance-foot">
+                              <span>Taux moyen: {purchaseAverageTaxRate.toFixed(2)}%</span>
+                              <span>Solde fournisseur: {money(purchaseCurrentSupplier?.currentBalance ?? 0)}</span>
+                            </div>
+                          </article>
+                        </div>
 
-                      <div className="document-overview-band">
-                        <div className="document-overview-chip">
-                          <span>Fournisseur</span>
-                          <strong>{purchaseCurrentSupplier?.companyName ?? "Aucun fournisseur"}</strong>
-                        </div>
-                        <div className="document-overview-chip">
-                          <span>Depot actif</span>
-                          <strong>{purchaseCurrentWarehouse?.name ?? "Non choisi"}</strong>
-                        </div>
-                        <div className="document-overview-chip">
-                          <span>Lignes</span>
-                          <strong>{purchaseDistinctProducts} article(s)</strong>
-                        </div>
-                        <div className="document-overview-chip">
-                          <span>Quantite totale</span>
-                          <strong>{purchaseTotalQuantity}</strong>
-                        </div>
-                      </div>
+                        <div className="document-entry-grid">
+                          <div className="line-action-panel">
+                            <button type="button" title="Ajouter ligne" onClick={() => setPurchaseForm({ ...purchaseForm, items: [...purchaseForm.items, { ...emptyInvoiceLine }] })}><Icon name="add-line" /></button>
+                            <button type="button" title="Supprimer ligne" disabled={purchaseForm.items.length <= 1} onClick={() => {
+                              if (purchaseForm.items.length <= 1) {
+                                return;
+                              }
 
-                      <div className="document-finance-grid">
-                        <article className="document-finance-panel">
-                          <div className="document-finance-head">
-                            <span>Finance</span>
-                            <strong>Calcul achat</strong>
+                              setPurchaseForm((current) => ({
+                                ...current,
+                                items: current.items.filter((_, index) => index !== purchaseSelectedLineIndex),
+                              }));
+                              const nextIndex = Math.max(0, Math.min(purchaseSelectedLineIndex - 1, purchaseForm.items.length - 2));
+                              setPurchaseSelectedLineIndex(nextIndex);
+                              focusPurchaseCode(nextIndex);
+                            }}><Icon name="remove-line" /></button>
+                            <button type="button" title="Recherche article" onClick={() => openPurchaseProductSelector(purchaseSelectedLineIndex)}><Icon name="search" /></button>
+                            <button type="button" title="Appliquer remise" onClick={() => updatePurchaseLine(purchaseSelectedLineIndex, "discountAmount", String(Number(purchaseForm.items[purchaseSelectedLineIndex]?.discountAmount || 0) + 1))}><Icon name="discount" /></button>
+                            <button type="button" title="Changer TVA" onClick={() => updatePurchaseLine(purchaseSelectedLineIndex, "taxRate", String(nextDeliveryTaxRate(Number(purchaseForm.items[purchaseSelectedLineIndex]?.taxRate || 0))))}><Icon name="tax" /></button>
+                            <button type="button" title={`Conditionnement: ${purchaseLineDiagnostics[purchaseSelectedLineIndex]?.packaging ?? "-"}`} disabled><Icon name="package" /></button>
                           </div>
-                          <div className="document-finance-body">
-                            <div><span>Total Brut</span><strong>{money(purchaseGrossAmount)}</strong></div>
-                            <div><span>Total Remises</span><strong>{money(purchaseDiscountAmount)}</strong></div>
-                            <div><span>Total HTVA</span><strong>{money(purchaseSubtotal)}</strong></div>
-                            <div><span>Total TVA</span><strong>{money(purchaseTaxAmount)}</strong></div>
-                            <div><span>Total TTC</span><strong>{money(purchaseNetAmount)}</strong></div>
-                          </div>
-                        </article>
-                        <article className="document-finance-panel compact-tax-panel">
-                          <div className="document-finance-head">
-                            <span>TVA</span>
-                            <strong>Ventilation achat</strong>
-                          </div>
-                          <div className="table-wrap compact-finance-table">
-                            <table>
-                              <thead><tr><th>Taux</th><th>Assiette</th><th>Montant TVA</th></tr></thead>
+
+                          <div className="table-wrap dense-entry-wrap">
+                            <table className="dense-entry-table">
+                              <thead>
+                                <tr>
+                                  <th>N</th>
+                                  <th>Code Article</th>
+                                  <th>Designation</th>
+                                  <th>Depot</th>
+                                  <th>Qte</th>
+                                  <th>En Stock</th>
+                                  <th>Prix U.HT</th>
+                                  <th>Remise</th>
+                                  <th>TVA%</th>
+                                  <th>P.U.TTC</th>
+                                  <th>Prix Total HT</th>
+                                  <th></th>
+                                </tr>
+                              </thead>
                               <tbody>
-                                {purchaseTaxBreakdown.map((row) => (
-                                  <tr key={`purchase-tax-top-${row.rate}`}>
-                                    <td>{row.rate.toFixed(0)}%</td>
-                                    <td>{money(row.baseAmount)}</td>
-                                    <td>{money(row.taxAmount)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                          <div className="document-finance-foot">
-                            <span>Taux moyen: {purchaseAverageTaxRate.toFixed(2)}%</span>
-                            <span>Solde fournisseur: {money(purchaseCurrentSupplier?.currentBalance ?? 0)}</span>
-                          </div>
-                        </article>
-                      </div>
+                                {purchaseForm.items.map((line, index) => {
+                                  const product = products.find((item) => item.id === line.productId) ?? null;
+                                  const diagnostics = purchaseLineDiagnostics[index];
+                                  const quantity = Number(line.quantity || 0);
+                                  const unitPrice = Number(line.unitPrice || 0);
+                                  const discount = Number(line.discountAmount || 0);
+                                  const unitHt = quantity > 0 ? Math.max((quantity * unitPrice - discount) / quantity, 0) : unitPrice;
+                                  const lineTotal = Math.max(quantity * unitPrice - discount, 0);
 
-                      <div className="document-entry-grid">
-                        <div className="line-action-panel">
-                          <button type="button" title="Ajouter ligne" onClick={() => setPurchaseForm({ ...purchaseForm, items: [...purchaseForm.items, { ...emptyInvoiceLine }] })}><Icon name="add-line" /></button>
-                          <button type="button" title="Supprimer ligne" disabled={purchaseForm.items.length <= 1} onClick={() => {
-                            if (purchaseForm.items.length <= 1) {
-                              return;
-                            }
-
-                            setPurchaseForm((current) => ({
-                              ...current,
-                              items: current.items.filter((_, index) => index !== purchaseSelectedLineIndex),
-                            }));
-                            const nextIndex = Math.max(0, Math.min(purchaseSelectedLineIndex - 1, purchaseForm.items.length - 2));
-                            setPurchaseSelectedLineIndex(nextIndex);
-                            focusPurchaseCode(nextIndex);
-                          }}><Icon name="remove-line" /></button>
-                          <button type="button" title="Recherche article" onClick={() => openPurchaseProductSelector(purchaseSelectedLineIndex)}><Icon name="search" /></button>
-                          <button type="button" title="Appliquer remise" onClick={() => updatePurchaseLine(purchaseSelectedLineIndex, "discountAmount", String(Number(purchaseForm.items[purchaseSelectedLineIndex]?.discountAmount || 0) + 1))}><Icon name="discount" /></button>
-                          <button type="button" title="Changer TVA" onClick={() => updatePurchaseLine(purchaseSelectedLineIndex, "taxRate", String(nextDeliveryTaxRate(Number(purchaseForm.items[purchaseSelectedLineIndex]?.taxRate || 0))))}><Icon name="tax" /></button>
-                          <button type="button" title={`Conditionnement: ${purchaseLineDiagnostics[purchaseSelectedLineIndex]?.packaging ?? "-"}`} disabled><Icon name="package" /></button>
-                        </div>
-
-                        <div className="table-wrap dense-entry-wrap">
-                          <table className="dense-entry-table">
-                            <thead>
-                              <tr>
-                                <th>N</th>
-                                <th>Code Article</th>
-                                <th>Designation</th>
-                                <th>Depot</th>
-                                <th>Qte</th>
-                                <th>En Stock</th>
-                                <th>Prix U.HT</th>
-                                <th>Remise</th>
-                                <th>TVA%</th>
-                                <th>P.U.TTC</th>
-                                <th>Prix Total HT</th>
-                                <th></th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {purchaseForm.items.map((line, index) => {
-                                const product = products.find((item) => item.id === line.productId) ?? null;
-                                const diagnostics = purchaseLineDiagnostics[index];
-                                const quantity = Number(line.quantity || 0);
-                                const unitPrice = Number(line.unitPrice || 0);
-                                const discount = Number(line.discountAmount || 0);
-                                const unitHt = quantity > 0 ? Math.max((quantity * unitPrice - discount) / quantity, 0) : unitPrice;
-                                const lineTotal = Math.max(quantity * unitPrice - discount, 0);
-
-                                return (
-                                  <tr key={`purchase-line-${index}`} className={purchaseSelectedLineIndex === index ? "table-row-active" : ""} onClick={() => setPurchaseSelectedLineIndex(index)}>
-                                    <td className="line-number-cell">{index + 1}</td>
-                                    <td>
-                                      <div className="line-code-cell">
+                                  return (
+                                    <tr key={`purchase-line-${index}`} className={purchaseSelectedLineIndex === index ? "table-row-active" : ""} onClick={() => setPurchaseSelectedLineIndex(index)}>
+                                      <td className="line-number-cell">{index + 1}</td>
+                                      <td>
+                                        <div className="line-code-cell">
+                                          <input
+                                            ref={(element) => {
+                                              purchaseCodeRefs.current[index] = element;
+                                            }}
+                                            className="dense-code-input"
+                                            value={line.entryCode}
+                                            onFocus={() => setPurchaseSelectedLineIndex(index)}
+                                            onChange={(event) => updatePurchaseLine(index, "entryCode", event.target.value.toUpperCase())}
+                                            onBlur={() => applyProductCodeToPurchaseLine(index)}
+                                            onKeyDown={(event) => {
+                                              if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                applyProductCodeToPurchaseLine(index);
+                                              }
+                                            }}
+                                            placeholder="Code / barcode"
+                                          />
+                                          <button className="field-icon-button line-search-button" type="button" title="Recherche article" onClick={() => openPurchaseProductSelector(index)}>
+                                            <Icon name="search" />
+                                          </button>
+                                        </div>
+                                      </td>
+                                      <td>
+                                        <div className="line-designation">
+                                          <strong>{product ? product.name : "-"}</strong>
+                                          <span>{product ? `${product.code}${product.barcode ? ` / ${product.barcode}` : ""}  |  ${diagnostics?.packaging ?? product.unitLabel}  |  Stock depot: ${diagnostics?.availableStock ?? 0}` : "Aucun article selectionne"}</span>
+                                        </div>
+                                      </td>
+                                      <td>
                                         <input
                                           ref={(element) => {
-                                            purchaseCodeRefs.current[index] = element;
+                                            purchaseQuantityRefs.current[index] = element;
                                           }}
-                                          className="dense-code-input"
-                                          value={line.entryCode}
+                                          className="dense-qty-input"
+                                          type="number"
+                                          value={line.quantity}
                                           onFocus={() => setPurchaseSelectedLineIndex(index)}
-                                          onChange={(event) => updatePurchaseLine(index, "entryCode", event.target.value.toUpperCase())}
-                                          onBlur={() => applyProductCodeToPurchaseLine(index)}
+                                          onChange={(event) => updatePurchaseLine(index, "quantity", event.target.value)}
                                           onKeyDown={(event) => {
                                             if (event.key === "Enter") {
                                               event.preventDefault();
-                                              applyProductCodeToPurchaseLine(index);
+                                              commitPurchaseLine(index);
+                                            }
+                                            if (event.key === "Tab" && !event.shiftKey && Number(line.quantity || 0) > 0) {
+                                              commitPurchaseLine(index);
                                             }
                                           }}
-                                          placeholder="Code / barcode"
                                         />
-                                        <button className="field-icon-button line-search-button" type="button" title="Recherche article" onClick={() => openPurchaseProductSelector(index)}>
-                                          <Icon name="search" />
-                                        </button>
-                                      </div>
-                                    </td>
-                                    <td>
-                                      <div className="line-designation">
-                                        <strong>{product ? product.name : "-"}</strong>
-                                        <span>{product ? `${product.code}${product.barcode ? ` / ${product.barcode}` : ""}  |  ${diagnostics?.packaging ?? product.unitLabel}  |  Stock depot: ${diagnostics?.availableStock ?? 0}` : "Aucun article selectionne"}</span>
-                                      </div>
-                                    </td>
-                                    <td>
-                                      <input
-                                        ref={(element) => {
-                                          purchaseQuantityRefs.current[index] = element;
-                                        }}
-                                        className="dense-qty-input"
-                                        type="number"
-                                        value={line.quantity}
-                                        onFocus={() => setPurchaseSelectedLineIndex(index)}
-                                        onChange={(event) => updatePurchaseLine(index, "quantity", event.target.value)}
-                                        onKeyDown={(event) => {
+                                      </td>
+                                      <td>
+                                        <input className="dense-qty-input" type="number" value={line.unitPrice} onFocus={() => setPurchaseSelectedLineIndex(index)} onChange={(event) => updatePurchaseLine(index, "unitPrice", event.target.value)} onKeyDown={(event) => {
+                                          if (event.key === "Enter") {
+                                            event.preventDefault();
+                                            focusPurchaseQuantity(index);
+                                          }
+                                        }} />
+                                      </td>
+                                      <td>
+                                        <input className="dense-qty-input" type="number" value={line.discountAmount} onFocus={() => setPurchaseSelectedLineIndex(index)} onChange={(event) => updatePurchaseLine(index, "discountAmount", event.target.value)} onKeyDown={(event) => {
                                           if (event.key === "Enter") {
                                             event.preventDefault();
                                             commitPurchaseLine(index);
                                           }
-                                          if (event.key === "Tab" && !event.shiftKey && Number(line.quantity || 0) > 0) {
-                                            commitPurchaseLine(index);
-                                          }
-                                        }}
-                                      />
-                                    </td>
-                                    <td>
-                                      <input className="dense-qty-input" type="number" value={line.unitPrice} onFocus={() => setPurchaseSelectedLineIndex(index)} onChange={(event) => updatePurchaseLine(index, "unitPrice", event.target.value)} onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                          event.preventDefault();
-                                          focusPurchaseQuantity(index);
-                                        }
-                                      }} />
-                                    </td>
-                                    <td>
-                                      <input className="dense-qty-input" type="number" value={line.discountAmount} onFocus={() => setPurchaseSelectedLineIndex(index)} onChange={(event) => updatePurchaseLine(index, "discountAmount", event.target.value)} onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                          event.preventDefault();
-                                          commitPurchaseLine(index);
-                                        }
-                                      }} />
-                                    </td>
-                                    <td>{money(unitHt)}</td>
-                                    <td>{money(lineTotal)}</td>
-                                    <td>
-                                      {purchaseForm.items.length > 1 ? <button className="button ghost compact-button" type="button" onClick={() => {
-                                        setPurchaseForm((current) => ({
-                                          ...current,
-                                          items: current.items.filter((_, lineIndex) => lineIndex !== index),
-                                        }));
-                                        const nextIndex = Math.max(0, Math.min(index - 1, purchaseForm.items.length - 2));
-                                        setPurchaseSelectedLineIndex(nextIndex);
-                                        focusPurchaseCode(nextIndex);
-                                      }}>X</button> : null}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      <div className="document-main-actions">
-                        <button className="button secondary" type="button" onClick={startNewPurchaseEditorLocal}><Icon name="new" />Nouveau</button>
-                        {isPurchaseReadOnlyView ? (
-                          <button className="button primary" type="button" onClick={() => route.entityId ? openPurchaseInvoiceOperation(route.entityId, { mode: "edit", separateWindow: false }) : undefined}><Icon name="edit" />Modifier</button>
-                        ) : (
-                          <button className="button primary" disabled={!canSubmitPurchase} type="button" onClick={() => void mutate(
-                            () => submitPurchaseInvoice(purchaseForm.status),
-                            purchaseForm.status === "DRAFT" ? "Brouillon achat enregistre" : "Facture achat enregistree",
-                          )}><Icon name="save" />Enregistrer</button>
-                        )}
-                      </div>
-                      <label className="field">
-                        <span>Commentaire</span>
-                        <textarea value={purchaseForm.notes} onChange={(event) => setPurchaseForm({ ...purchaseForm, notes: event.target.value })} rows={3} />
-                      </label>
-
-                      <section className="content-grid document-bottom-grid">
-                        <article className="panel">
-                          <p className="eyebrow">Detail TVA</p>
-                          <h3>Ventilation achat</h3>
-                          <div className="table-wrap">
-                            <table>
-                              <thead><tr><th>Taux TVA</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
-                              <tbody>
-                                {purchaseTaxBreakdown.map((row) => (
-                                  <tr key={`purchase-tax-${row.rate}`}>
-                                    <td>{row.rate.toFixed(2)}%</td>
-                                    <td>{money(row.baseAmount)}</td>
-                                    <td>{money(row.taxAmount)}</td>
-                                  </tr>
-                                ))}
+                                        }} />
+                                      </td>
+                                      <td>{money(unitHt)}</td>
+                                      <td>{money(lineTotal)}</td>
+                                      <td>
+                                        {purchaseForm.items.length > 1 ? <button className="button ghost compact-button" type="button" onClick={() => {
+                                          setPurchaseForm((current) => ({
+                                            ...current,
+                                            items: current.items.filter((_, lineIndex) => lineIndex !== index),
+                                          }));
+                                          const nextIndex = Math.max(0, Math.min(index - 1, purchaseForm.items.length - 2));
+                                          setPurchaseSelectedLineIndex(nextIndex);
+                                          focusPurchaseCode(nextIndex);
+                                        }}>X</button> : null}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
-                        </article>
-                        <article className="panel">
-                          <p className="eyebrow">Totaux</p>
-                          <h3>Synthese achat</h3>
-                          <div className="totals-box">
-                            <div><span>Tot Brut</span><strong>{money(purchaseGrossAmount)}</strong></div>
-                            <div><span>Tot Remise</span><strong>{money(purchaseDiscountAmount)}</strong></div>
-                            <div><span>Tot HT</span><strong>{money(purchaseSubtotal)}</strong></div>
-                            <div><span>Tot TVA</span><strong>{money(purchaseTaxAmount)}</strong></div>
-                            <div className="totals-net"><span>Net</span><strong>{money(purchaseNetAmount)}</strong></div>
-                          </div>
-                        </article>
-                      </section>
+                        </div>
+
+                        <div className="document-main-actions">
+                          <button className="button secondary" type="button" onClick={startNewPurchaseEditorLocal}><Icon name="new" />Nouveau</button>
+                          {isPurchaseReadOnlyView ? (
+                            <button className="button primary" type="button" onClick={() => route.entityId ? openPurchaseInvoiceOperation(route.entityId, { mode: "edit", separateWindow: false }) : undefined}><Icon name="edit" />Modifier</button>
+                          ) : (
+                            <button className="button primary" disabled={!canSubmitPurchase} type="button" onClick={() => void mutate(
+                              () => submitPurchaseInvoice(purchaseForm.status),
+                              purchaseForm.status === "DRAFT" ? "Brouillon achat enregistre" : "Facture achat enregistree", ["purchaseInvoices", "suppliers", "stockLevels", "stockMovements", "accountLedger", "dashboard"],
+                            )}><Icon name="save" />Enregistrer</button>
+                          )}
+                        </div>
+                        <label className="field">
+                          <span>Commentaire</span>
+                          <textarea value={purchaseForm.notes} onChange={(event) => setPurchaseForm({ ...purchaseForm, notes: event.target.value })} rows={3} />
+                        </label>
+
+                        <section className="content-grid document-bottom-grid">
+                          <article className="panel">
+                            <p className="eyebrow">Detail TVA</p>
+                            <h3>Ventilation achat</h3>
+                            <div className="table-wrap">
+                              <table>
+                                <thead><tr><th>Taux TVA</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
+                                <tbody>
+                                  {purchaseTaxBreakdown.map((row) => (
+                                    <tr key={`purchase-tax-${row.rate}`}>
+                                      <td>{row.rate.toFixed(2)}%</td>
+                                      <td>{money(row.baseAmount)}</td>
+                                      <td>{money(row.taxAmount)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </article>
+                          <article className="panel">
+                            <p className="eyebrow">Totaux</p>
+                            <h3>Synthese achat</h3>
+                            <div className="totals-box">
+                              <div><span>Tot Brut</span><strong>{money(purchaseGrossAmount)}</strong></div>
+                              <div><span>Tot Remise</span><strong>{money(purchaseDiscountAmount)}</strong></div>
+                              <div><span>Tot HT</span><strong>{money(purchaseSubtotal)}</strong></div>
+                              <div><span>Tot TVA</span><strong>{money(purchaseTaxAmount)}</strong></div>
+                              <div className="totals-net"><span>Net</span><strong>{money(purchaseNetAmount)}</strong></div>
+                            </div>
+                          </article>
+                        </section>
                       </fieldset>
                     </article>
                   </section>
@@ -5237,7 +5690,7 @@ function App() {
                       </div>
                       <div className="table-wrap">
                         <table><thead><tr><th>Invoice</th><th>Supplier</th><th>Date</th><th>Total</th><th>Paid</th><th>Etat</th><th>Paiement</th><th>Actions</th><th>Document</th></tr></thead><tbody>
-                          {filteredPurchaseInvoices.map((item) => <tr key={item.id} className={purchaseContextMenu?.invoiceId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openPurchaseContextMenu(item, event)}><td><button className="inline-link-button" type="button" onClick={() => openPurchaseInvoiceOperation(item.id, { mode: "view", separateWindow: true })}>{item.invoiceNumber}</button></td><td>{item.supplierName}</td><td>{new Date(item.issueDate).toLocaleDateString()}</td><td>{money(item.totalAmount)}</td><td>{money(item.paidAmount)}</td><td><span className={`status-chip ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.paymentStatus}</td><td>{item.status === "DRAFT" ? <button type="button" onClick={() => void mutate(async () => { await api.validatePurchaseInvoice(item.id); }, "Facture achat validee")}>Valider</button> : <span>-</span>}</td><td><button className="inline-link-button" type="button" onClick={() => openPurchaseInvoiceOperation(item.id, { mode: "view", separateWindow: true, preview: true })}>PDF</button></td></tr>)}
+                          {filteredPurchaseInvoices.map((item) => <tr key={item.id} className={purchaseContextMenu?.invoiceId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openPurchaseContextMenu(item, event)}><td><button className="inline-link-button" type="button" onClick={() => openPurchaseInvoiceOperation(item.id, { mode: "view", separateWindow: true })}>{item.invoiceNumber}</button></td><td>{item.supplierName}</td><td>{new Date(item.issueDate).toLocaleDateString()}</td><td>{money(item.totalAmount)}</td><td>{money(item.paidAmount)}</td><td><span className={`status-chip ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.paymentStatus}</td><td>{item.status === "DRAFT" ? <button type="button" onClick={() => void mutate(async () => { await api.validatePurchaseInvoice(item.id); }, "Facture achat validee", ["purchaseInvoices", "suppliers", "stockLevels", "stockMovements", "accountLedger", "dashboard"])}>Valider</button> : <span>-</span>}</td><td><button className="inline-link-button" type="button" onClick={() => openPurchaseInvoiceOperation(item.id, { mode: "view", separateWindow: true, preview: true })}>PDF</button></td></tr>)}
                         </tbody></table>
                       </div>
                     </article>
@@ -5263,7 +5716,7 @@ function App() {
                         ) : (
                           <button className="toolbar-icon" type="button" disabled={!canSubmitSales} onClick={() => void mutate(
                             () => submitSalesInvoice(salesForm.status),
-                            salesForm.status === "DRAFT" ? "Brouillon vente enregistre" : "Facture vente enregistree",
+                            salesForm.status === "DRAFT" ? "Brouillon vente enregistre" : "Facture vente enregistree", ["salesInvoices", "clients", "stockLevels", "stockMovements", "accountLedger", "dashboard"],
                           )}><Icon name="save" /></button>
                         )}
                         <button className="toolbar-icon" type="button" disabled={isSalesReadOnlyView || salesForm.items.length <= 1} onClick={() => {
@@ -5288,347 +5741,347 @@ function App() {
                       {isSalesReadOnlyView ? <div className="read-only-banner">Mode consultation. Utilisez Modifier pour reprendre cette facture vente.</div> : null}
 
                       <fieldset className="document-readonly-fieldset" disabled={isSalesReadOnlyView}>
-                      <div className="document-header-grid">
-                        <div className="panel compact-panel">
-                          <p className="eyebrow">Facture vente</p>
-                          <h3>Facture grossiste</h3>
-                          <div className="form-grid">
-                            <label className="field compact-field">
-                              <span>Numero</span>
-                              <input readOnly value="Nouvelle facture" />
-                            </label>
-                            <label className="field compact-field">
-                              <span>Date</span>
-                              <input type="date" value={salesForm.issueDate} onChange={(event) => setSalesForm({ ...salesForm, issueDate: event.target.value })} />
-                            </label>
-                            <label className="field compact-field">
-                              <span>Echeance</span>
-                              <input type="date" value={salesForm.dueDate} onChange={(event) => setSalesForm({ ...salesForm, dueDate: event.target.value })} />
-                            </label>
-                            <label className="field compact-field">
-                              <span>Etat</span>
-                              <select value={salesForm.status} onChange={(event) => setSalesForm({ ...salesForm, status: event.target.value })}>
-                                <option value="DRAFT">Brouillon</option>
-                                <option value="POSTED">Validee</option>
-                              </select>
-                            </label>
-                            <label className="field compact-field">
-                              <span>Agent</span>
-                              <input readOnly value={session.user.fullName} />
-                            </label>
+                        <div className="document-header-grid">
+                          <div className="panel compact-panel">
+                            <p className="eyebrow">Facture vente</p>
+                            <h3>Facture grossiste</h3>
+                            <div className="form-grid">
+                              <label className="field compact-field">
+                                <span>Numero</span>
+                                <input readOnly value="Nouvelle facture" />
+                              </label>
+                              <label className="field compact-field">
+                                <span>Date</span>
+                                <input type="date" value={salesForm.issueDate} onChange={(event) => setSalesForm({ ...salesForm, issueDate: event.target.value })} />
+                              </label>
+                              <label className="field compact-field">
+                                <span>Echeance</span>
+                                <input type="date" value={salesForm.dueDate} onChange={(event) => setSalesForm({ ...salesForm, dueDate: event.target.value })} />
+                              </label>
+                              <label className="field compact-field">
+                                <span>Etat</span>
+                                <select value={salesForm.status} onChange={(event) => setSalesForm({ ...salesForm, status: event.target.value })}>
+                                  <option value="DRAFT">Brouillon</option>
+                                  <option value="POSTED">Validee</option>
+                                </select>
+                              </label>
+                              <label className="field compact-field">
+                                <span>Agent</span>
+                                <input readOnly value={session.user.fullName} />
+                              </label>
+                            </div>
+                          </div>
+
+                          <div className="panel compact-panel document-party-panel">
+                            <div className="document-party-grid">
+                              <div className="selector-field">
+                                <label className="field compact-field">
+                                  <span>Client</span>
+                                  <select value={salesForm.clientId} onChange={(event) => setSalesForm({ ...salesForm, clientId: event.target.value })}>
+                                    <option value="">Select</option>
+                                    {clients.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.companyName}</option>)}
+                                  </select>
+                                </label>
+                                <button className="field-icon-button" type="button" title="Recherche client" onClick={() => { setSelectorSearch(""); setSelectorModal("sales-client"); }}>
+                                  <Icon name="search" />
+                                </button>
+                              </div>
+                              <div className="selector-field">
+                                <label className="field compact-field">
+                                  <span>Depot</span>
+                                  <select value={salesForm.warehouseId} onChange={(event) => setSalesForm({ ...salesForm, warehouseId: event.target.value })}>
+                                    <option value="">Select</option>
+                                    {warehouses.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
+                                  </select>
+                                </label>
+                                <button className="field-icon-button" type="button" title="Recherche depot" onClick={() => { setSelectorSearch(""); setSelectorModal("sales-warehouse"); }}>
+                                  <Icon name="search" />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="document-party-summary">
+                              <span>Code: {salesCurrentClient?.code ?? "-"}</span>
+                              <strong>{salesCurrentClient?.companyName ?? "Aucun client"}</strong>
+                              <span>{salesCurrentClient?.address ?? "Adresse non renseignee"}</span>
+                              <span>{salesCurrentClient?.city ?? "Tunisie"}</span>
+                              <span>M.F: {salesCurrentClient?.taxRegistration ?? companyProfile?.taxRegistration ?? "-"}</span>
+                              <span>Solde: {money(salesCurrentClient?.currentBalance ?? 0)}</span>
+                              <span className={salesCurrentClient && salesCurrentClient.currentBalance > salesCurrentClient.creditLimit ? "warning-text" : undefined}>Encours: {money(Math.max((salesCurrentClient?.creditLimit ?? 0) - (salesCurrentClient?.currentBalance ?? 0), 0))}</span>
+                              <span>Depot: {salesCurrentWarehouse?.name ?? "Non choisi"}</span>
+                              {salesCurrentClient && salesCurrentClient.currentBalance > salesCurrentClient.creditLimit ? <span className="warning-text">Attention: limite credit depassee</span> : null}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="panel compact-panel document-party-panel">
-                          <div className="document-party-grid">
-                            <div className="selector-field">
-                              <label className="field compact-field">
-                                <span>Client</span>
-                                <select value={salesForm.clientId} onChange={(event) => setSalesForm({ ...salesForm, clientId: event.target.value })}>
-                                  <option value="">Select</option>
-                                  {clients.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.companyName}</option>)}
-                                </select>
-                              </label>
-                              <button className="field-icon-button" type="button" title="Recherche client" onClick={() => { setSelectorSearch(""); setSelectorModal("sales-client"); }}>
-                                <Icon name="search" />
-                              </button>
-                            </div>
-                            <div className="selector-field">
-                              <label className="field compact-field">
-                                <span>Depot</span>
-                                <select value={salesForm.warehouseId} onChange={(event) => setSalesForm({ ...salesForm, warehouseId: event.target.value })}>
-                                  <option value="">Select</option>
-                                  {warehouses.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
-                                </select>
-                              </label>
-                              <button className="field-icon-button" type="button" title="Recherche depot" onClick={() => { setSelectorSearch(""); setSelectorModal("sales-warehouse"); }}>
-                                <Icon name="search" />
-                              </button>
-                            </div>
-                          </div>
-                          <div className="document-party-summary">
-                            <span>Code: {salesCurrentClient?.code ?? "-"}</span>
+                        <div className="document-strip">
+                          <div><span>Numero</span><strong>Nouvelle facture</strong></div>
+                          <div><span>Total Brut</span><strong>{money(salesGrossAmount)}</strong></div>
+                          <div><span>TVA</span><strong>{money(salesTaxAmount)}</strong></div>
+                          <div><span>Net</span><strong>{money(salesNetAmount)}</strong></div>
+                        </div>
+
+                        <div className="document-overview-band">
+                          <div className="document-overview-chip">
+                            <span>Client</span>
                             <strong>{salesCurrentClient?.companyName ?? "Aucun client"}</strong>
-                            <span>{salesCurrentClient?.address ?? "Adresse non renseignee"}</span>
-                            <span>{salesCurrentClient?.city ?? "Tunisie"}</span>
-                            <span>M.F: {salesCurrentClient?.taxRegistration ?? companyProfile?.taxRegistration ?? "-"}</span>
-                            <span>Solde: {money(salesCurrentClient?.currentBalance ?? 0)}</span>
-                            <span className={salesCurrentClient && salesCurrentClient.currentBalance > salesCurrentClient.creditLimit ? "warning-text" : undefined}>Encours: {money(Math.max((salesCurrentClient?.creditLimit ?? 0) - (salesCurrentClient?.currentBalance ?? 0), 0))}</span>
-                            <span>Depot: {salesCurrentWarehouse?.name ?? "Non choisi"}</span>
-                            {salesCurrentClient && salesCurrentClient.currentBalance > salesCurrentClient.creditLimit ? <span className="warning-text">Attention: limite credit depassee</span> : null}
+                          </div>
+                          <div className="document-overview-chip">
+                            <span>Depot actif</span>
+                            <strong>{salesCurrentWarehouse?.name ?? "Non choisi"}</strong>
+                          </div>
+                          <div className="document-overview-chip">
+                            <span>Lignes</span>
+                            <strong>{salesDistinctProducts} article(s)</strong>
+                          </div>
+                          <div className={`document-overview-chip ${hasSalesStockShortage ? "warning" : "success"}`}>
+                            <span>Encours disponible</span>
+                            <strong>{money(salesCreditHeadroom)}</strong>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="document-strip">
-                        <div><span>Numero</span><strong>Nouvelle facture</strong></div>
-                        <div><span>Total Brut</span><strong>{money(salesGrossAmount)}</strong></div>
-                        <div><span>TVA</span><strong>{money(salesTaxAmount)}</strong></div>
-                        <div><span>Net</span><strong>{money(salesNetAmount)}</strong></div>
-                      </div>
+                        <div className="document-finance-grid">
+                          <article className="document-finance-panel">
+                            <div className="document-finance-head">
+                              <span>Finance</span>
+                              <strong>Calcul vente</strong>
+                            </div>
+                            <div className="document-finance-body">
+                              <div><span>Total Brut</span><strong>{money(salesGrossAmount)}</strong></div>
+                              <div><span>Total Remises</span><strong>{money(salesDiscountAmount)}</strong></div>
+                              <div><span>Total HTVA</span><strong>{money(salesSubtotal)}</strong></div>
+                              <div><span>Total TVA</span><strong>{money(salesTaxAmount)}</strong></div>
+                              <div><span>Total TTC</span><strong>{money(salesNetAmount)}</strong></div>
+                              <div><span>Articles</span><strong>{salesDistinctProducts}</strong></div>
+                              <div><span>Quantite totale</span><strong>{salesTotalQuantity}</strong></div>
+                              <div><span>Depot</span><strong>{salesCurrentWarehouse?.code ?? "-"}</strong></div>
+                              <div><span>Client solde</span><strong>{money(salesCurrentClient?.currentBalance ?? 0)}</strong></div>
+                              <div><span>Ruptures</span><strong className={hasSalesStockShortage ? "warning-text" : undefined}>{salesLineDiagnostics.filter((line) => line.stockShortage).length}</strong></div>
+                            </div>
+                          </article>
+                          <article className="document-finance-panel compact-tax-panel">
+                            <div className="document-finance-head">
+                              <span>TVA</span>
+                              <strong>Ventilation vente</strong>
+                            </div>
+                            <div className="table-wrap compact-finance-table">
+                              <table>
+                                <thead><tr><th>Taux</th><th>Assiette</th><th>Montant TVA</th></tr></thead>
+                                <tbody>
+                                  {salesTaxBreakdown.map((row) => (
+                                    <tr key={`sales-tax-top-${row.rate}`}>
+                                      <td>{row.rate.toFixed(0)}%</td>
+                                      <td>{money(row.baseAmount)}</td>
+                                      <td>{money(row.taxAmount)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            <div className="document-finance-foot">
+                              <span>Taux moyen: {salesAverageTaxRate.toFixed(2)}%</span>
+                              <span>Credit dispo: {money(salesCreditHeadroom)}</span>
+                            </div>
+                          </article>
+                        </div>
 
-                      <div className="document-overview-band">
-                        <div className="document-overview-chip">
-                          <span>Client</span>
-                          <strong>{salesCurrentClient?.companyName ?? "Aucun client"}</strong>
-                        </div>
-                        <div className="document-overview-chip">
-                          <span>Depot actif</span>
-                          <strong>{salesCurrentWarehouse?.name ?? "Non choisi"}</strong>
-                        </div>
-                        <div className="document-overview-chip">
-                          <span>Lignes</span>
-                          <strong>{salesDistinctProducts} article(s)</strong>
-                        </div>
-                        <div className={`document-overview-chip ${hasSalesStockShortage ? "warning" : "success"}`}>
-                          <span>Encours disponible</span>
-                          <strong>{money(salesCreditHeadroom)}</strong>
-                        </div>
-                      </div>
+                        <div className="document-entry-grid">
+                          <div className="line-action-panel">
+                            <button type="button" title="Ajouter ligne" onClick={() => setSalesForm({ ...salesForm, items: [...salesForm.items, { ...emptyInvoiceLine }] })}><Icon name="add-line" /></button>
+                            <button type="button" title="Supprimer ligne" disabled={salesForm.items.length <= 1} onClick={() => {
+                              if (salesForm.items.length <= 1) {
+                                return;
+                              }
 
-                      <div className="document-finance-grid">
-                        <article className="document-finance-panel">
-                          <div className="document-finance-head">
-                            <span>Finance</span>
-                            <strong>Calcul vente</strong>
+                              setSalesForm((current) => ({
+                                ...current,
+                                items: current.items.filter((_, index) => index !== salesSelectedLineIndex),
+                              }));
+                              const nextIndex = Math.max(0, Math.min(salesSelectedLineIndex - 1, salesForm.items.length - 2));
+                              setSalesSelectedLineIndex(nextIndex);
+                              focusSalesCode(nextIndex);
+                            }}><Icon name="remove-line" /></button>
+                            <button type="button" title="Recherche article" onClick={() => openSalesProductSelector(salesSelectedLineIndex)}><Icon name="search" /></button>
+                            <button type="button" title="Appliquer remise" onClick={() => updateSalesLine(salesSelectedLineIndex, "discountAmount", String(Number(salesForm.items[salesSelectedLineIndex]?.discountAmount || 0) + 1))}><Icon name="discount" /></button>
+                            <button type="button" title="Changer TVA" onClick={() => updateSalesLine(salesSelectedLineIndex, "taxRate", String(nextDeliveryTaxRate(Number(salesForm.items[salesSelectedLineIndex]?.taxRate || 0))))}><Icon name="tax" /></button>
+                            <button type="button" title={`Conditionnement: ${salesLineDiagnostics[salesSelectedLineIndex]?.packaging ?? "-"}`} disabled><Icon name="package" /></button>
                           </div>
-                          <div className="document-finance-body">
-                            <div><span>Total Brut</span><strong>{money(salesGrossAmount)}</strong></div>
-                            <div><span>Total Remises</span><strong>{money(salesDiscountAmount)}</strong></div>
-                            <div><span>Total HTVA</span><strong>{money(salesSubtotal)}</strong></div>
-                            <div><span>Total TVA</span><strong>{money(salesTaxAmount)}</strong></div>
-                            <div><span>Total TTC</span><strong>{money(salesNetAmount)}</strong></div>
-                            <div><span>Articles</span><strong>{salesDistinctProducts}</strong></div>
-                            <div><span>Quantite totale</span><strong>{salesTotalQuantity}</strong></div>
-                            <div><span>Depot</span><strong>{salesCurrentWarehouse?.code ?? "-"}</strong></div>
-                            <div><span>Client solde</span><strong>{money(salesCurrentClient?.currentBalance ?? 0)}</strong></div>
-                            <div><span>Ruptures</span><strong className={hasSalesStockShortage ? "warning-text" : undefined}>{salesLineDiagnostics.filter((line) => line.stockShortage).length}</strong></div>
-                          </div>
-                        </article>
-                        <article className="document-finance-panel compact-tax-panel">
-                          <div className="document-finance-head">
-                            <span>TVA</span>
-                            <strong>Ventilation vente</strong>
-                          </div>
-                          <div className="table-wrap compact-finance-table">
-                            <table>
-                              <thead><tr><th>Taux</th><th>Assiette</th><th>Montant TVA</th></tr></thead>
+
+                          <div className="table-wrap dense-entry-wrap">
+                            <table className="dense-entry-table">
+                              <thead>
+                                <tr>
+                                  <th>N</th>
+                                  <th>Code Article</th>
+                                  <th>Designation</th>
+                                  <th>Qte</th>
+                                  <th>Prix Unit Brut</th>
+                                  <th>Remise</th>
+                                  <th>Prix Unit HT</th>
+                                  <th>Prix Total HT</th>
+                                  <th></th>
+                                </tr>
+                              </thead>
                               <tbody>
-                                {salesTaxBreakdown.map((row) => (
-                                  <tr key={`sales-tax-top-${row.rate}`}>
-                                    <td>{row.rate.toFixed(0)}%</td>
-                                    <td>{money(row.baseAmount)}</td>
-                                    <td>{money(row.taxAmount)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                          <div className="document-finance-foot">
-                            <span>Taux moyen: {salesAverageTaxRate.toFixed(2)}%</span>
-                            <span>Credit dispo: {money(salesCreditHeadroom)}</span>
-                          </div>
-                        </article>
-                      </div>
+                                {salesForm.items.map((line, index) => {
+                                  const product = products.find((item) => item.id === line.productId) ?? null;
+                                  const diagnostics = salesLineDiagnostics[index];
+                                  const quantity = Number(line.quantity || 0);
+                                  const unitPrice = Number(line.unitPrice || 0);
+                                  const discount = Number(line.discountAmount || 0);
+                                  const unitHt = quantity > 0 ? Math.max((quantity * unitPrice - discount) / quantity, 0) : unitPrice;
+                                  const lineTotal = Math.max(quantity * unitPrice - discount, 0);
 
-                      <div className="document-entry-grid">
-                        <div className="line-action-panel">
-                          <button type="button" title="Ajouter ligne" onClick={() => setSalesForm({ ...salesForm, items: [...salesForm.items, { ...emptyInvoiceLine }] })}><Icon name="add-line" /></button>
-                          <button type="button" title="Supprimer ligne" disabled={salesForm.items.length <= 1} onClick={() => {
-                            if (salesForm.items.length <= 1) {
-                              return;
-                            }
-
-                            setSalesForm((current) => ({
-                              ...current,
-                              items: current.items.filter((_, index) => index !== salesSelectedLineIndex),
-                            }));
-                            const nextIndex = Math.max(0, Math.min(salesSelectedLineIndex - 1, salesForm.items.length - 2));
-                            setSalesSelectedLineIndex(nextIndex);
-                            focusSalesCode(nextIndex);
-                          }}><Icon name="remove-line" /></button>
-                          <button type="button" title="Recherche article" onClick={() => openSalesProductSelector(salesSelectedLineIndex)}><Icon name="search" /></button>
-                          <button type="button" title="Appliquer remise" onClick={() => updateSalesLine(salesSelectedLineIndex, "discountAmount", String(Number(salesForm.items[salesSelectedLineIndex]?.discountAmount || 0) + 1))}><Icon name="discount" /></button>
-                          <button type="button" title="Changer TVA" onClick={() => updateSalesLine(salesSelectedLineIndex, "taxRate", String(nextDeliveryTaxRate(Number(salesForm.items[salesSelectedLineIndex]?.taxRate || 0))))}><Icon name="tax" /></button>
-                          <button type="button" title={`Conditionnement: ${salesLineDiagnostics[salesSelectedLineIndex]?.packaging ?? "-"}`} disabled><Icon name="package" /></button>
-                        </div>
-
-                        <div className="table-wrap dense-entry-wrap">
-                          <table className="dense-entry-table">
-                            <thead>
-                              <tr>
-                                <th>N</th>
-                                <th>Code Article</th>
-                                <th>Designation</th>
-                                <th>Qte</th>
-                                <th>Prix Unit Brut</th>
-                                <th>Remise</th>
-                                <th>Prix Unit HT</th>
-                                <th>Prix Total HT</th>
-                                <th></th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {salesForm.items.map((line, index) => {
-                                const product = products.find((item) => item.id === line.productId) ?? null;
-                                const diagnostics = salesLineDiagnostics[index];
-                                const quantity = Number(line.quantity || 0);
-                                const unitPrice = Number(line.unitPrice || 0);
-                                const discount = Number(line.discountAmount || 0);
-                                const unitHt = quantity > 0 ? Math.max((quantity * unitPrice - discount) / quantity, 0) : unitPrice;
-                                const lineTotal = Math.max(quantity * unitPrice - discount, 0);
-
-                                return (
-                                  <tr key={`sales-line-${index}`} className={`${salesSelectedLineIndex === index ? "table-row-active" : ""}${diagnostics?.stockShortage ? " table-row-warning" : ""}`} onClick={() => setSalesSelectedLineIndex(index)}>
-                                    <td className="line-number-cell">{index + 1}</td>
-                                    <td>
-                                      <div className="line-code-cell">
+                                  return (
+                                    <tr key={`sales-line-${index}`} className={`${salesSelectedLineIndex === index ? "table-row-active" : ""}${diagnostics?.stockShortage ? " table-row-warning" : ""}`} onClick={() => setSalesSelectedLineIndex(index)}>
+                                      <td className="line-number-cell">{index + 1}</td>
+                                      <td>
+                                        <div className="line-code-cell">
+                                          <input
+                                            ref={(element) => {
+                                              salesCodeRefs.current[index] = element;
+                                            }}
+                                            className="dense-code-input"
+                                            value={line.entryCode}
+                                            onFocus={() => setSalesSelectedLineIndex(index)}
+                                            onChange={(event) => updateSalesLine(index, "entryCode", event.target.value.toUpperCase())}
+                                            onBlur={() => applyProductCodeToSalesLine(index)}
+                                            onKeyDown={(event) => {
+                                              if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                applyProductCodeToSalesLine(index);
+                                              }
+                                            }}
+                                            placeholder="Code / barcode"
+                                          />
+                                          <button className="field-icon-button line-search-button" type="button" title="Recherche article" onClick={() => openSalesProductSelector(index)}>
+                                            <Icon name="search" />
+                                          </button>
+                                        </div>
+                                      </td>
+                                      <td>
+                                        <div className="line-designation">
+                                          <strong>{product ? product.name : "-"}</strong>
+                                          <span>{product ? `${product.code}${product.barcode ? ` / ${product.barcode}` : ""}  |  ${diagnostics?.packaging ?? product.unitLabel}  |  Stock depot: ${diagnostics?.availableStock ?? 0}` : "Aucun article selectionne"}</span>
+                                        </div>
+                                      </td>
+                                      <td>
                                         <input
                                           ref={(element) => {
-                                            salesCodeRefs.current[index] = element;
+                                            salesQuantityRefs.current[index] = element;
                                           }}
-                                          className="dense-code-input"
-                                          value={line.entryCode}
+                                          className="dense-qty-input"
+                                          type="number"
+                                          value={line.quantity}
                                           onFocus={() => setSalesSelectedLineIndex(index)}
-                                          onChange={(event) => updateSalesLine(index, "entryCode", event.target.value.toUpperCase())}
-                                          onBlur={() => applyProductCodeToSalesLine(index)}
+                                          onChange={(event) => updateSalesLine(index, "quantity", event.target.value)}
                                           onKeyDown={(event) => {
                                             if (event.key === "Enter") {
                                               event.preventDefault();
-                                              applyProductCodeToSalesLine(index);
+                                              commitSalesLine(index);
+                                            }
+                                            if (event.key === "Tab" && !event.shiftKey && Number(line.quantity || 0) > 0) {
+                                              commitSalesLine(index);
                                             }
                                           }}
-                                          placeholder="Code / barcode"
                                         />
-                                        <button className="field-icon-button line-search-button" type="button" title="Recherche article" onClick={() => openSalesProductSelector(index)}>
-                                          <Icon name="search" />
-                                        </button>
-                                      </div>
-                                    </td>
-                                    <td>
-                                      <div className="line-designation">
-                                        <strong>{product ? product.name : "-"}</strong>
-                                        <span>{product ? `${product.code}${product.barcode ? ` / ${product.barcode}` : ""}  |  ${diagnostics?.packaging ?? product.unitLabel}  |  Stock depot: ${diagnostics?.availableStock ?? 0}` : "Aucun article selectionne"}</span>
-                                      </div>
-                                    </td>
-                                    <td>
-                                      <input
-                                        ref={(element) => {
-                                          salesQuantityRefs.current[index] = element;
-                                        }}
-                                        className="dense-qty-input"
-                                        type="number"
-                                        value={line.quantity}
-                                        onFocus={() => setSalesSelectedLineIndex(index)}
-                                        onChange={(event) => updateSalesLine(index, "quantity", event.target.value)}
-                                        onKeyDown={(event) => {
+                                      </td>
+                                      <td>
+                                        <input className="dense-qty-input" type="number" value={line.unitPrice} onFocus={() => setSalesSelectedLineIndex(index)} onChange={(event) => updateSalesLine(index, "unitPrice", event.target.value)} onKeyDown={(event) => {
+                                          if (event.key === "Enter") {
+                                            event.preventDefault();
+                                            focusSalesQuantity(index);
+                                          }
+                                        }} />
+                                      </td>
+                                      <td>
+                                        <input className="dense-qty-input" type="number" value={line.discountAmount} onFocus={() => setSalesSelectedLineIndex(index)} onChange={(event) => updateSalesLine(index, "discountAmount", event.target.value)} onKeyDown={(event) => {
                                           if (event.key === "Enter") {
                                             event.preventDefault();
                                             commitSalesLine(index);
                                           }
-                                          if (event.key === "Tab" && !event.shiftKey && Number(line.quantity || 0) > 0) {
-                                            commitSalesLine(index);
-                                          }
-                                        }}
-                                      />
-                                    </td>
-                                    <td>
-                                      <input className="dense-qty-input" type="number" value={line.unitPrice} onFocus={() => setSalesSelectedLineIndex(index)} onChange={(event) => updateSalesLine(index, "unitPrice", event.target.value)} onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                          event.preventDefault();
-                                          focusSalesQuantity(index);
-                                        }
-                                      }} />
-                                    </td>
-                                    <td>
-                                      <input className="dense-qty-input" type="number" value={line.discountAmount} onFocus={() => setSalesSelectedLineIndex(index)} onChange={(event) => updateSalesLine(index, "discountAmount", event.target.value)} onKeyDown={(event) => {
-                                        if (event.key === "Enter") {
-                                          event.preventDefault();
-                                          commitSalesLine(index);
-                                        }
-                                      }} />
-                                    </td>
-                                    <td>{money(unitHt)}</td>
-                                    <td>{money(lineTotal)}</td>
-                                    <td>
-                                      {salesForm.items.length > 1 ? <button className="button ghost compact-button" type="button" onClick={() => {
-                                        setSalesForm((current) => ({
-                                          ...current,
-                                          items: current.items.filter((_, lineIndex) => lineIndex !== index),
-                                        }));
-                                        const nextIndex = Math.max(0, Math.min(index - 1, salesForm.items.length - 2));
-                                        setSalesSelectedLineIndex(nextIndex);
-                                        focusSalesCode(nextIndex);
-                                      }}>X</button> : null}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      <div className="document-main-actions">
-                        <button className="button secondary" type="button" onClick={startNewSalesEditorLocal}><Icon name="new" />Nouveau</button>
-                        {isSalesReadOnlyView ? (
-                          <button className="button primary" type="button" onClick={() => route.entityId ? openSalesInvoiceOperation(route.entityId, { mode: "edit", separateWindow: false }) : undefined}><Icon name="edit" />Modifier</button>
-                        ) : (
-                          <button className="button primary" disabled={!canSubmitSales} type="button" onClick={() => void mutate(
-                            () => submitSalesInvoice(salesForm.status),
-                            salesForm.status === "DRAFT" ? "Brouillon vente enregistre" : "Facture vente enregistree",
-                          )}><Icon name="save" />Enregistrer</button>
-                        )}
-                        {route.entityId && salesForm.status === "POSTED" ? (
-                          <button
-                            className="button secondary"
-                            type="button"
-                            onClick={() => void mutate(async () => {
-                              await generateCreditNoteFromSalesInvoice(route.entityId);
-                            }, "Facture d'avoir generee")}
-                          >
-                            <Icon name="invoice" />Generer Avoir
-                          </button>
-                        ) : null}
-                      </div>
-                      <label className="field">
-                        <span>Commentaire</span>
-                        <textarea value={salesForm.notes} onChange={(event) => setSalesForm({ ...salesForm, notes: event.target.value })} rows={3} />
-                      </label>
-                      {hasSalesStockShortage ? <p className="warning-text">{salesForm.status === "POSTED" ? "Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible." : "Stock insuffisant detecte dans le depot selectionne. Enregistrez en brouillon puis validez apres reapprovisionnement."}</p> : null}
-
-                      <section className="content-grid document-bottom-grid">
-                        <article className="panel">
-                          <p className="eyebrow">Detail TVA</p>
-                          <h3>Ventilation vente</h3>
-                          <div className="table-wrap">
-                            <table>
-                              <thead><tr><th>Taux TVA</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
-                              <tbody>
-                                {salesTaxBreakdown.map((row) => (
-                                  <tr key={`sales-tax-${row.rate}`}>
-                                    <td>{row.rate.toFixed(2)}%</td>
-                                    <td>{money(row.baseAmount)}</td>
-                                    <td>{money(row.taxAmount)}</td>
-                                  </tr>
-                                ))}
+                                        }} />
+                                      </td>
+                                      <td>{money(unitHt)}</td>
+                                      <td>{money(lineTotal)}</td>
+                                      <td>
+                                        {salesForm.items.length > 1 ? <button className="button ghost compact-button" type="button" onClick={() => {
+                                          setSalesForm((current) => ({
+                                            ...current,
+                                            items: current.items.filter((_, lineIndex) => lineIndex !== index),
+                                          }));
+                                          const nextIndex = Math.max(0, Math.min(index - 1, salesForm.items.length - 2));
+                                          setSalesSelectedLineIndex(nextIndex);
+                                          focusSalesCode(nextIndex);
+                                        }}>X</button> : null}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
-                        </article>
-                        <article className="panel">
-                          <p className="eyebrow">Totaux</p>
-                          <h3>Synthese facture</h3>
-                          <div className="totals-box">
-                            <div><span>Tot Brut</span><strong>{money(salesGrossAmount)}</strong></div>
-                            <div><span>Tot Remise</span><strong>{money(salesDiscountAmount)}</strong></div>
-                            <div><span>Tot HT</span><strong>{money(salesSubtotal)}</strong></div>
-                            <div><span>Tot TVA</span><strong>{money(salesTaxAmount)}</strong></div>
-                            <div><span>Timbre</span><strong>{fiscalSettings?.stampDutyEnabled ? money(Number(fiscalSettings.stampDutyAmount)) : money(0)}</strong></div>
-                            <div className="totals-net"><span>Net</span><strong>{money(salesNetAmount)}</strong></div>
-                          </div>
-                        </article>
-                      </section>
+                        </div>
+
+                        <div className="document-main-actions">
+                          <button className="button secondary" type="button" onClick={startNewSalesEditorLocal}><Icon name="new" />Nouveau</button>
+                          {isSalesReadOnlyView ? (
+                            <button className="button primary" type="button" onClick={() => route.entityId ? openSalesInvoiceOperation(route.entityId, { mode: "edit", separateWindow: false }) : undefined}><Icon name="edit" />Modifier</button>
+                          ) : (
+                            <button className="button primary" disabled={!canSubmitSales} type="button" onClick={() => void mutate(
+                              () => submitSalesInvoice(salesForm.status),
+                              salesForm.status === "DRAFT" ? "Brouillon vente enregistre" : "Facture vente enregistree", ["salesInvoices", "clients", "stockLevels", "stockMovements", "accountLedger", "dashboard"],
+                            )}><Icon name="save" />Enregistrer</button>
+                          )}
+                          {route.entityId && salesForm.status === "POSTED" ? (
+                            <button
+                              className="button secondary"
+                              type="button"
+                              onClick={() => void mutate(async () => {
+                                await generateCreditNoteFromSalesInvoice(route.entityId);
+                              }, "Facture d'avoir generee", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}
+                            >
+                              <Icon name="invoice" />Generer Avoir
+                            </button>
+                          ) : null}
+                        </div>
+                        <label className="field">
+                          <span>Commentaire</span>
+                          <textarea value={salesForm.notes} onChange={(event) => setSalesForm({ ...salesForm, notes: event.target.value })} rows={3} />
+                        </label>
+                        {hasSalesStockShortage ? <p className="warning-text">{salesForm.status === "POSTED" ? "Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible." : "Stock insuffisant detecte dans le depot selectionne. Enregistrez en brouillon puis validez apres reapprovisionnement."}</p> : null}
+
+                        <section className="content-grid document-bottom-grid">
+                          <article className="panel">
+                            <p className="eyebrow">Detail TVA</p>
+                            <h3>Ventilation vente</h3>
+                            <div className="table-wrap">
+                              <table>
+                                <thead><tr><th>Taux TVA</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
+                                <tbody>
+                                  {salesTaxBreakdown.map((row) => (
+                                    <tr key={`sales-tax-${row.rate}`}>
+                                      <td>{row.rate.toFixed(2)}%</td>
+                                      <td>{money(row.baseAmount)}</td>
+                                      <td>{money(row.taxAmount)}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </article>
+                          <article className="panel">
+                            <p className="eyebrow">Totaux</p>
+                            <h3>Synthese facture</h3>
+                            <div className="totals-box">
+                              <div><span>Tot Brut</span><strong>{money(salesGrossAmount)}</strong></div>
+                              <div><span>Tot Remise</span><strong>{money(salesDiscountAmount)}</strong></div>
+                              <div><span>Tot HT</span><strong>{money(salesSubtotal)}</strong></div>
+                              <div><span>Tot TVA</span><strong>{money(salesTaxAmount)}</strong></div>
+                              <div><span>Timbre</span><strong>{fiscalSettings?.stampDutyEnabled ? money(Number(fiscalSettings.stampDutyAmount)) : money(0)}</strong></div>
+                              <div className="totals-net"><span>Net</span><strong>{money(salesNetAmount)}</strong></div>
+                            </div>
+                          </article>
+                        </section>
                       </fieldset>
                     </article>
                   </section>
@@ -5644,7 +6097,7 @@ function App() {
                       </div>
                       <div className="table-wrap">
                         <table><thead><tr><th>Invoice</th><th>Client</th><th>Date</th><th>Total</th><th>Paid</th><th>Etat</th><th>Paiement</th><th>Delivery</th><th>Actions</th><th>Document</th></tr></thead><tbody>
-                          {filteredSalesInvoices.map((item) => <tr key={item.id} className={salesContextMenu?.invoiceId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openSalesContextMenu(item, event)}><td><button className="inline-link-button" type="button" onClick={() => openSalesInvoiceOperation(item.id, { mode: "view", separateWindow: true })}>{item.invoiceNumber}</button></td><td>{item.clientName}</td><td>{new Date(item.issueDate).toLocaleDateString()}</td><td>{money(item.totalAmount)}</td><td>{money(item.paidAmount)}</td><td><span className={`status-chip ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.paymentStatus}</td><td>{item.deliveryStatus}</td><td>{item.status === "DRAFT" ? <button type="button" onClick={() => void mutate(async () => { await api.validateSalesInvoice(item.id); }, "Facture vente validee")}>Valider</button> : <span>-</span>}</td><td><button className="inline-link-button" type="button" onClick={() => openSalesInvoiceOperation(item.id, { mode: "view", separateWindow: true, preview: true })}>PDF</button></td></tr>)}
+                          {filteredSalesInvoices.map((item) => <tr key={item.id} className={salesContextMenu?.invoiceId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openSalesContextMenu(item, event)}><td><button className="inline-link-button" type="button" onClick={() => openSalesInvoiceOperation(item.id, { mode: "view", separateWindow: true })}>{item.invoiceNumber}</button></td><td>{item.clientName}</td><td>{new Date(item.issueDate).toLocaleDateString()}</td><td>{money(item.totalAmount)}</td><td>{money(item.paidAmount)}</td><td><span className={`status-chip ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.paymentStatus}</td><td>{item.deliveryStatus}</td><td>{item.status === "DRAFT" ? <button type="button" onClick={() => void mutate(async () => { await api.validateSalesInvoice(item.id); }, "Facture vente validee", ["salesInvoices", "clients", "stockLevels", "stockMovements", "accountLedger", "dashboard"])}>Valider</button> : <span>-</span>}</td><td><button className="inline-link-button" type="button" onClick={() => openSalesInvoiceOperation(item.id, { mode: "view", separateWindow: true, preview: true })}>PDF</button></td></tr>)}
                         </tbody></table>
                       </div>
                     </article>
@@ -5876,7 +6329,7 @@ function App() {
                           notes: paymentForm.notes || null,
                         });
                         setPaymentForm({ ...createPaymentForm(), direction: paymentForm.direction });
-                      }, "Reglement enregistre")}>Enregistrer le reglement</button>
+                      }, "Reglement enregistre", ["payments", "salesInvoices", "purchaseInvoices", "clients", "suppliers", "accountLedger", "dashboard"])}>Enregistrer le reglement</button>
                     </div>
                   </article>
 
@@ -6051,8 +6504,8 @@ function App() {
                                     <button className="icon-action-button" type="button" title="Voir" onClick={() => void openBusinessDocument(item.id, { separateWindow: true, mode: "view" })}><Icon name="open" /></button>
                                     <button className="icon-action-button" type="button" title="Editer" onClick={() => void openBusinessDocument(item.id, { separateWindow: true, mode: "edit" })}><Icon name="edit" /></button>
                                     <button className="icon-action-button" type="button" title="Apercu impression" onClick={() => void openBusinessDocument(item.id, { preview: true, separateWindow: true, mode: "view" })}><Icon name="print" /></button>
-                                    <button className="icon-action-button" type="button" title="Annuler" disabled={item.status !== "DRAFT"} onClick={() => item.status === "DRAFT" ? void mutate(async () => { await api.cancelBusinessDocument(item.id); }, "Bon de livraison annule") : undefined}><Icon name="cancel" /></button>
-                                    <button className="icon-action-button" type="button" title="Generer facture" disabled={item.status !== "VALIDATED"} onClick={() => item.status === "VALIDATED" ? void mutate(async () => { const generated = await api.generateBusinessDocument(item.id, "SALES_INVOICE"); await openBusinessDocument(generated.id, { separateWindow: true, mode: "edit" }); }, "Facture generated") : undefined}><Icon name="invoice" /></button>
+                                    <button className="icon-action-button" type="button" title="Annuler" disabled={item.status !== "DRAFT"} onClick={() => item.status === "DRAFT" ? void mutate(async () => { await api.cancelBusinessDocument(item.id); }, "Bon de livraison annule", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]) : undefined}><Icon name="cancel" /></button>
+                                    <button className="icon-action-button" type="button" title="Generer facture" disabled={item.status !== "VALIDATED"} onClick={() => item.status === "VALIDATED" ? void mutate(async () => { const generated = await api.generateBusinessDocument(item.id, "SALES_INVOICE"); await openBusinessDocument(generated.id, { separateWindow: true, mode: "edit" }); }, "Facture generated", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]) : undefined}><Icon name="invoice" /></button>
                                   </div>
                                 </td>
                               </tr>
@@ -6080,7 +6533,7 @@ function App() {
                           <article className="panel form-panel">
                             <div className="document-toolbar">
                               <button className="toolbar-icon" type="button" title="Nouveau document" onClick={() => openNewDocumentEditor("DELIVERY_NOTE")}><Icon name="new" /></button>
-                              <button className="toolbar-icon" type="button" title="Enregistrer" disabled={documentEntryLocked} onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Delivery note updated" : "Delivery note draft saved")}><Icon name="save" /></button>
+                              <button className="toolbar-icon" type="button" title="Enregistrer" disabled={documentEntryLocked} onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Delivery note updated" : "Delivery note draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" /></button>
                               <button
                                 className="toolbar-icon"
                                 type="button"
@@ -6090,7 +6543,7 @@ function App() {
                                   ? void mutate(async () => {
                                     await api.deleteBusinessDocument(selectedDocumentId);
                                     closeDocumentEditor();
-                                  }, "Draft document deleted")
+                                  }, "Draft document deleted", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])
                                   : undefined}
                               >
                                 <Icon name="delete" />
@@ -6484,10 +6937,10 @@ function App() {
                               </div>
                             </div>
                             <div className="document-main-actions">
-                              <button className="button secondary" disabled={documentEntryLocked} type="button" onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Document updated" : "Document draft saved")}><Icon name="save" />Enregistrer</button>
+                              <button className="button secondary" disabled={documentEntryLocked} type="button" onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Document updated" : "Document draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" />Enregistrer</button>
                               {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button primary" disabled={!canValidateSelectedDocument || documentValidationLoading || (documentRequiresAuthorization && !documentEditAuthorized)} type="button" onClick={() => void confirmDocumentValidation()}><Icon name="validate" />{documentValidationLoading ? "Verification..." : "Valider"}</button> : null}
-                              {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button ghost" type="button" onClick={() => void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentId); }, "Document cancelled")}><Icon name="cancel" />Annuler</button> : null}
-                              {selectedDocumentId && selectedDocument?.type === "DELIVERY_NOTE" && selectedDocument.status === "VALIDATED" ? <button className="button secondary" type="button" onClick={() => void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE"); loadDocumentIntoEditor(generated); }, "Facture generated")}><Icon name="invoice" />Generer Facture</button> : null}
+                              {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button ghost" type="button" onClick={() => void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentId); }, "Document cancelled", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="cancel" />Annuler</button> : null}
+                              {selectedDocumentId && selectedDocument?.type === "DELIVERY_NOTE" && selectedDocument.status === "VALIDATED" ? <button className="button secondary" type="button" onClick={() => void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE"); loadDocumentIntoEditor(generated); }, "Facture generated", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="invoice" />Generer Facture</button> : null}
                             </div>
                             <label className="field">
                               <span>Commentaire</span>
@@ -6545,7 +6998,7 @@ function App() {
                             <article className="panel form-panel">
                               <div className="document-toolbar">
                                 <button className="toolbar-icon" type="button" title="Nouveau document" onClick={() => openNewDocumentEditor("DELIVERY_NOTE")}><Icon name="new" /></button>
-                                <button className="toolbar-icon" type="button" title="Enregistrer" disabled={documentEntryLocked} onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Delivery note updated" : "Delivery note draft saved")}><Icon name="save" /></button>
+                                <button className="toolbar-icon" type="button" title="Enregistrer" disabled={documentEntryLocked} onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Delivery note updated" : "Delivery note draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" /></button>
                                 <button
                                   className="toolbar-icon"
                                   type="button"
@@ -6557,7 +7010,7 @@ function App() {
                                       setSelectedDocumentId(null);
                                       setShowDocumentHistory(false);
                                       setDocumentForm(createDocumentForm("DELIVERY_NOTE"));
-                                    }, "Draft document deleted")
+                                    }, "Draft document deleted", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])
                                     : undefined}
                                 >
                                   <Icon name="delete" />
@@ -6948,10 +7401,10 @@ function App() {
                                 </div>
                               </div>
                               <div className="document-main-actions">
-                                <button className="button secondary" disabled={documentEntryLocked} type="button" onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Document updated" : "Document draft saved")}><Icon name="save" />Enregistrer</button>
+                                <button className="button secondary" disabled={documentEntryLocked} type="button" onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Document updated" : "Document draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" />Enregistrer</button>
                                 {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button primary" disabled={!canValidateSelectedDocument || documentValidationLoading || (documentRequiresAuthorization && !documentEditAuthorized)} type="button" onClick={() => void confirmDocumentValidation()}><Icon name="validate" />{documentValidationLoading ? "Verification..." : "Valider"}</button> : null}
-                                {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button ghost" type="button" onClick={() => void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentId); }, "Document cancelled")}><Icon name="cancel" />Annuler</button> : null}
-                                {selectedDocumentId && selectedDocument?.type === "DELIVERY_NOTE" && selectedDocument.status === "VALIDATED" ? <button className="button secondary" type="button" onClick={() => void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE"); loadDocumentIntoEditor(generated); }, "Facture generated")}><Icon name="invoice" />Generer Facture</button> : null}
+                                {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button ghost" type="button" onClick={() => void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentId); }, "Document cancelled", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="cancel" />Annuler</button> : null}
+                                {selectedDocumentId && selectedDocument?.type === "DELIVERY_NOTE" && selectedDocument.status === "VALIDATED" ? <button className="button secondary" type="button" onClick={() => void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE"); loadDocumentIntoEditor(generated); }, "Facture generated", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="invoice" />Generer Facture</button> : null}
                               </div>
                               <label className="field">
                                 <span>Commentaire</span>
@@ -7413,7 +7866,7 @@ function App() {
                             registerNumber: companyProfileForm.registerNumber || null,
                             defaultWarehouseId: companyProfileForm.defaultWarehouseId || null,
                           });
-                        }, "Company profile saved")}>Save Company Profile</button>
+                        }, "Company profile saved", ["companyProfile"])}>Save Company Profile</button>
                       </div>
                     </article>
 
@@ -7460,7 +7913,7 @@ function App() {
                             purchaseOrderPrefix: fiscalSettingsForm.purchaseOrderPrefix,
                             clientOrderPrefix: fiscalSettingsForm.clientOrderPrefix,
                           });
-                        }, "Fiscal settings saved")}>Save Fiscal Settings</button>
+                        }, "Fiscal settings saved", ["fiscalSettings"])}>Save Fiscal Settings</button>
                       </div>
                       <p className="panel-subtle">These defaults are configurable because Tunisian fiscal handling can vary by regime, document type, and business sector.</p>
                     </article>
@@ -7502,9 +7955,9 @@ function App() {
                       <div className="panel-heading">
                         <div><p className="eyebrow">Exports</p><h3>Download reports</h3></div>
                         <div className="workspace-actions">
-                          <a className="button secondary" href={api.salesReportExcel()}>Sales Excel</a>
-                          <a className="button secondary" href={api.purchaseReportExcel()}>Purchase Excel</a>
-                          <a className="button secondary" href={api.paymentReportExcel()}>Payment Excel</a>
+                          <a className="button secondary" href="#" onClick={(event) => { event.preventDefault(); void downloadExportBlob(api.salesReportExcel(), "sales-report.xlsx"); }}>Sales Excel</a>
+                          <a className="button secondary" href="#" onClick={(event) => { event.preventDefault(); void downloadExportBlob(api.purchaseReportExcel(), "purchase-report.xlsx"); }}>Purchase Excel</a>
+                          <a className="button secondary" href="#" onClick={(event) => { event.preventDefault(); void downloadExportBlob(api.paymentReportExcel(), "payment-report.xlsx"); }}>Payment Excel</a>
                         </div>
                       </div>
                       <p className="panel-subtle">Use these exports for accounting follow-up, debt review, and period-end analysis.</p>
@@ -7551,11 +8004,11 @@ function App() {
                       <Field label="Code" value={categoryForm.code} onChange={(value) => setCategoryForm({ ...categoryForm, code: value })} />
                       <Field label="Name" value={categoryForm.name} onChange={(value) => setCategoryForm({ ...categoryForm, name: value })} />
                     </div>
-                    <div className="form-actions"><button className="button primary" type="button" onClick={() => void mutate(async () => { editingCategoryId ? await api.updateCategory(editingCategoryId, categoryForm) : await api.createCategory(categoryForm); setCategoryForm(emptyCategory); setEditingCategoryId(null); }, "Category saved")}>Save Category</button></div>
+                    <div className="form-actions"><button className="button primary" type="button" onClick={() => void mutate(async () => { editingCategoryId ? await api.updateCategory(editingCategoryId, categoryForm) : await api.createCategory(categoryForm); setCategoryForm(emptyCategory); setEditingCategoryId(null); }, "Category saved", ["categories", "dashboard"])}>Save Category</button></div>
                   </article>
                   <article className="panel table-panel">
                     <div className="panel-heading"><div><p className="eyebrow">Categories</p><h3>Item structure</h3></div><input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" /></div>
-                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Products</th><th>Actions</th></tr></thead><tbody>{pagedCategories.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.productCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingCategoryId(item.id); setCategoryForm({ code: item.code, name: item.name, description: item.description ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteCategory(item.id), "Category deleted")}>Delete</button></td></tr>)}</tbody></table></div>
+                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Products</th><th>Actions</th></tr></thead><tbody>{pagedCategories.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.productCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingCategoryId(item.id); setCategoryForm({ code: item.code, name: item.name, description: item.description ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteCategory(item.id), "Category deleted", ["categories", "dashboard"])}>Delete</button></td></tr>)}</tbody></table></div>
                     {renderRegistryPagination("categories", filteredCategories.length, categoryPage)}
                   </article>
                 </section>
@@ -7570,11 +8023,11 @@ function App() {
                       <Field label="Name" value={warehouseForm.name} onChange={(value) => setWarehouseForm({ ...warehouseForm, name: value })} />
                       <Field label="Location" value={warehouseForm.location} onChange={(value) => setWarehouseForm({ ...warehouseForm, location: value })} />
                     </div>
-                    <div className="form-actions"><button className="button primary" type="button" onClick={() => void mutate(async () => { editingWarehouseId ? await api.updateWarehouse(editingWarehouseId, warehouseForm) : await api.createWarehouse(warehouseForm); setWarehouseForm(emptyWarehouse); setEditingWarehouseId(null); }, "Warehouse saved")}>Save Warehouse</button></div>
+                    <div className="form-actions"><button className="button primary" type="button" onClick={() => void mutate(async () => { editingWarehouseId ? await api.updateWarehouse(editingWarehouseId, warehouseForm) : await api.createWarehouse(warehouseForm); setWarehouseForm(emptyWarehouse); setEditingWarehouseId(null); }, "Warehouse saved", ["warehouses"])}>Save Warehouse</button></div>
                   </article>
                   <article className="panel table-panel">
                     <div className="panel-heading"><div><p className="eyebrow">Warehouses</p><h3>Storage locations</h3></div><input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" /></div>
-                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Location</th><th>Items</th><th>Actions</th></tr></thead><tbody>{pagedWarehouses.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.location ?? "-"}</td><td>{item.itemCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingWarehouseId(item.id); setWarehouseForm({ code: item.code, name: item.name, location: item.location ?? "", notes: item.notes ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteWarehouse(item.id), "Warehouse deleted")}>Delete</button></td></tr>)}</tbody></table></div>
+                    <div className="table-wrap"><table><thead><tr><th>Code</th><th>Name</th><th>Location</th><th>Items</th><th>Actions</th></tr></thead><tbody>{pagedWarehouses.map((item) => <tr key={item.id}><td>{item.code}</td><td>{item.name}</td><td>{item.location ?? "-"}</td><td>{item.itemCount}</td><td className="row-actions"><button type="button" onClick={() => { setEditingWarehouseId(item.id); setWarehouseForm({ code: item.code, name: item.name, location: item.location ?? "", notes: item.notes ?? "", isActive: item.isActive }); }}>Edit</button><button type="button" onClick={() => void mutate(() => api.deleteWarehouse(item.id), "Warehouse deleted", ["warehouses", "dashboard"])}>Delete</button></td></tr>)}</tbody></table></div>
                     {renderRegistryPagination("warehouses", filteredWarehouses.length, warehousePage)}
                   </article>
                 </section>
@@ -7591,31 +8044,63 @@ function App() {
                       <div className="workspace-actions">
                         <button className="button secondary compact-button" type="button" onClick={() => openProductEditor()}><Icon name="new" />Nouveau</button>
                         <button className="button secondary compact-button" type="button" onClick={() => { setProductImportOpen(true); setProductImportRows([]); setProductImportResult(null); }}><Icon name="import" />Import CSV</button>
-                        <a className="button secondary compact-button" href={api.exportProductsCsv()}><Icon name="export" />Export CSV</a>
+                        <a className="button secondary compact-button" href="#" onClick={(event) => { event.preventDefault(); void downloadExportBlob(api.exportProductsCsv(), "articles.csv"); }}><Icon name="export" />Export CSV</a>
                         <input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Recherche code, designation, code-barres" />
+                      </div>
+                    </div>
+                    <div className="products-filters-bar">
+                      <label className="field compact-field products-filter">
+                        <span>Categorie</span>
+                        <select value={productCategoryFilter} onChange={(event) => setProductCategoryFilter(event.target.value)}>
+                          <option value="all">Toutes les categories</option>
+                          {categories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="field compact-field products-filter">
+                        <span>Etat</span>
+                        <select value={productStatusFilter} onChange={(event) => setProductStatusFilter(event.target.value)}>
+                          <option value="all">Tous les etats</option>
+                          <option value="active">Actifs</option>
+                          <option value="inactive">Inactifs</option>
+                        </select>
+                      </label>
+                      <label className="field compact-field products-filter">
+                        <span>Stock</span>
+                        <select value={productStockFilter} onChange={(event) => setProductStockFilter(event.target.value)}>
+                          <option value="all">Tout le stock</option>
+                          <option value="out">En rupture</option>
+                          <option value="low">Stock faible</option>
+                          <option value="ok">Stock suffisant</option>
+                        </select>
+                      </label>
+                      <div className="products-filter-results">
+                        <span>{filteredProducts.length} article{filteredProducts.length > 1 ? "s" : ""} affiche{filteredProducts.length > 1 ? "s" : ""}</span>
+                        {hasActiveProductFilters ? (
+                          <button className="link-button" type="button" onClick={clearProductFilters}>Effacer les filtres</button>
+                        ) : null}
                       </div>
                     </div>
                     <div className="products-summary-strip">
                       <div><span>Articles actifs</span><strong>{filteredProducts.filter((item) => item.isActive).length}</strong></div>
                       <div><span>Articles affiches</span><strong>{filteredProducts.length}</strong></div>
                       <div><span>Stock total</span><strong>{filteredProducts.reduce((sum, item) => sum + item.totalStock, 0)}</strong></div>
-                      <div><span>TVA dominante</span><strong>{filteredProducts[0] ? `${filteredProducts[0].taxRate}%` : "-"}</strong></div>
+                      <div><span>Valeur stock (achat)</span><strong>{money(filteredProducts.reduce((sum, item) => sum + item.totalStock * item.purchasePrice, 0))}</strong></div>
                     </div>
                     <div className="table-wrap article-table-wrap">
                       <table className="article-registry-table">
                         <thead>
                           <tr>
-                            <th>Code Article</th>
-                            <th>Designation</th>
-                            <th>Categorie</th>
+                            <th><button className="article-sort-button" type="button" onClick={() => toggleProductSort("code")}>Code Article {productSortArrow("code")}</button></th>
+                            <th><button className="article-sort-button" type="button" onClick={() => toggleProductSort("name")}>Designation {productSortArrow("name")}</button></th>
+                            <th><button className="article-sort-button" type="button" onClick={() => toggleProductSort("categoryName")}>Categorie {productSortArrow("categoryName")}</button></th>
                             <th>Code-barres</th>
                             <th>Unite</th>
                             <th>Cond.</th>
-                            <th>Stock</th>
-                            <th>Prix Achat</th>
-                            <th>Prix Vente</th>
-                            <th>TVA</th>
-                            <th>Etat</th>
+                            <th className="num"><button className="article-sort-button" type="button" onClick={() => toggleProductSort("totalStock")}>Stock {productSortArrow("totalStock")}</button></th>
+                            <th className="num"><button className="article-sort-button" type="button" onClick={() => toggleProductSort("purchasePrice")}>Prix Achat {productSortArrow("purchasePrice")}</button></th>
+                            <th className="num"><button className="article-sort-button" type="button" onClick={() => toggleProductSort("wholesalePrice")}>Prix Vente {productSortArrow("wholesalePrice")}</button></th>
+                            <th className="num"><button className="article-sort-button" type="button" onClick={() => toggleProductSort("taxRate")}>TVA {productSortArrow("taxRate")}</button></th>
+                            <th><button className="article-sort-button" type="button" onClick={() => toggleProductSort("isActive")}>Etat {productSortArrow("isActive")}</button></th>
                             <th>Actions</th>
                           </tr>
                         </thead>
@@ -7638,10 +8123,10 @@ function App() {
                               <td>{item.barcode ?? "-"}</td>
                               <td>{item.unitLabel}</td>
                               <td>{item.packagingFormat ?? "-"}</td>
-                              <td>{item.totalStock}</td>
-                              <td>{money(item.purchasePrice)}</td>
-                              <td>{money(item.wholesalePrice)}</td>
-                              <td>{item.taxRate}%</td>
+                              <td className="num">{item.totalStock}</td>
+                              <td className="num">{money(item.purchasePrice)}</td>
+                              <td className="num">{money(item.wholesalePrice)}</td>
+                              <td className="num">{item.taxRate}%</td>
                               <td><span className={item.isActive ? "status-chip validated" : "status-chip cancelled"}>{item.isActive ? "ACTIF" : "INACTIF"}</span></td>
                               <td className="registry-actions-cell">
                                 <div className="registry-actions">
@@ -7652,8 +8137,31 @@ function App() {
                               </td>
                             </tr>
                           ))}
-                          {filteredProducts.length === 0 ? <tr><td colSpan={12}>Aucun article pour cette recherche.</td></tr> : null}
+                          {filteredProducts.length === 0 ? (
+                            <tr>
+                              <td colSpan={12}>
+                                <div className="articles-empty-state">
+                                  <strong>Aucun article trouve</strong>
+                                  <span>Modifiez la recherche ou les filtres pour afficher des articles.</span>
+                                  {hasActiveProductFilters ? (
+                                    <button className="button secondary compact-button" type="button" onClick={clearProductFilters}>Effacer la recherche et les filtres</button>
+                                  ) : null}
+                                </div>
+                              </td>
+                            </tr>
+                          ) : null}
                         </tbody>
+                        {filteredProducts.length > 0 ? (
+                          <tfoot>
+                            <tr className="article-totals-row">
+                              <td colSpan={6}>Total sur {filteredProducts.length} article{filteredProducts.length > 1 ? "s" : ""}</td>
+                              <td className="num">{filteredProducts.reduce((sum, item) => sum + item.totalStock, 0)}</td>
+                              <td className="num">{money(filteredProducts.reduce((sum, item) => sum + item.totalStock * item.purchasePrice, 0))}</td>
+                              <td className="num">{money(filteredProducts.reduce((sum, item) => sum + item.totalStock * item.wholesalePrice, 0))}</td>
+                              <td colSpan={3} />
+                            </tr>
+                          </tfoot>
+                        ) : null}
                       </table>
                     </div>
                     {renderRegistryPagination("products", filteredProducts.length, productPage)}
@@ -7713,7 +8221,7 @@ function App() {
                               })),
                             });
                             setProductImportResult(result);
-                          }, "Product import completed")}><Icon name="import" />Importer</button>
+                          }, "Product import completed", ["products", "categories", "dashboard"])}><Icon name="import" />Importer</button>
                         </div>
                         {productImportResult ? <p className="panel-subtle">{productImportResult.imported} lignes traitees, {productImportResult.created} crees, {productImportResult.updated} mises a jour.</p> : null}
                         <div className="table-wrap">
@@ -7751,7 +8259,7 @@ function App() {
                         <span>Modifier article</span>
                         <strong>F2</strong>
                       </button>
-                      <button type="button" className="context-menu-item danger" onClick={() => void mutate(() => api.deleteProduct(selectedProductForContext.id), "Article supprime")}>
+                      <button type="button" className="context-menu-item danger" onClick={() => void mutate(() => api.deleteProduct(selectedProductForContext.id), "Article supprime", ["products", "categories", "dashboard"])}>
                         <Icon name="delete" />
                         <span>Supprimer article</span>
                         <strong>Suppr</strong>
@@ -7851,7 +8359,7 @@ function App() {
                             await api.adjustStock({ ...adjustmentForm, quantityDelta: Number(adjustmentForm.quantityDelta) });
                             setProductStockAction(null);
                             setAdjustmentForm(emptyAdjustment);
-                          }, productStockAction.mode === "ADJUSTMENT_IN" ? "Entree en stock enregistree" : "Sortie du stock enregistree")}>Valider</button>
+                          }, productStockAction.mode === "ADJUSTMENT_IN" ? "Entree en stock enregistree" : "Sortie du stock enregistree", ["stockLevels", "stockMovements", "dashboard"])}>Valider</button>
                         </div>
                       </div>
                     </div>
@@ -7871,7 +8379,7 @@ function App() {
                           <Field label="Article" value={selectedProductForFamily.name} onChange={() => undefined} />
                           <label className="field">
                             <span>Categorie / Famille</span>
-                            <select value={productForm.categoryId || selectedProductForFamily.categoryId} onChange={(event) => setProductForm({ ...mapProductToForm(selectedProductForFamily), categoryId: event.target.value })}>
+                            <select value={productFamilyCategoryId || selectedProductForFamily.categoryId} onChange={(event) => setProductFamilyCategoryId(event.target.value)}>
                               <option value="">Choisir famille</option>
                               {categories.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
                             </select>
@@ -7880,7 +8388,7 @@ function App() {
                         <div className="form-actions">
                           <button className="button secondary" type="button" onClick={() => setProductFamilyProductId(null)}>Fermer</button>
                           <button className="button primary" type="button" onClick={() => void mutate(async () => {
-                            const categoryId = productForm.categoryId || selectedProductForFamily.categoryId;
+                            const categoryId = productFamilyCategoryId || selectedProductForFamily.categoryId;
                             await api.updateProduct(selectedProductForFamily.id, {
                               ...mapProductToForm(selectedProductForFamily),
                               categoryId,
@@ -7891,8 +8399,8 @@ function App() {
                               taxRate: Number(selectedProductForFamily.taxRate),
                             });
                             setProductFamilyProductId(null);
-                            setProductForm(emptyProduct);
-                          }, "Famille article mise a jour")}>Affecter</button>
+                            setProductFamilyCategoryId(null);
+                          }, "Famille article mise a jour", ["products", "categories"])}>Affecter</button>
                         </div>
                       </div>
                     </div>
@@ -7922,7 +8430,7 @@ function App() {
                     <span>Compte / historique</span>
                     <strong>Alt+H</strong>
                   </button>
-                  <button type="button" className="context-menu-item danger" onClick={() => void mutate(() => api.deleteClient(selectedClientForContext.id), "Client deleted")}>
+                  <button type="button" className="context-menu-item danger" onClick={() => void mutate(() => api.deleteClient(selectedClientForContext.id), "Client deleted", ["clients", "dashboard"])}>
                     <Icon name="delete" />
                     <span>Supprimer client</span>
                     <strong>Suppr</strong>
@@ -7947,7 +8455,7 @@ function App() {
                     <span>Voir fiche fournisseur</span>
                     <strong>Alt+V</strong>
                   </button>
-                  <button type="button" className="context-menu-item danger" onClick={() => void mutate(() => api.deleteSupplier(selectedSupplierForContext.id), "Supplier deleted")}>
+                  <button type="button" className="context-menu-item danger" onClick={() => void mutate(() => api.deleteSupplier(selectedSupplierForContext.id), "Supplier deleted", ["suppliers", "dashboard"])}>
                     <Icon name="delete" />
                     <span>Supprimer fournisseur</span>
                     <strong>Suppr</strong>
@@ -7977,12 +8485,12 @@ function App() {
                     <span>Apercu impression</span>
                     <strong>Ctrl+P</strong>
                   </button>
-                  <button type="button" className="context-menu-item" disabled={selectedDocumentForContext.status !== "VALIDATED"} onClick={() => selectedDocumentForContext.status === "VALIDATED" ? void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentForContext.id, "SALES_INVOICE"); await openBusinessDocument(generated.id, { separateWindow: true, mode: "edit" }); }, "Facture generated") : undefined}>
+                  <button type="button" className="context-menu-item" disabled={selectedDocumentForContext.status !== "VALIDATED"} onClick={() => selectedDocumentForContext.status === "VALIDATED" ? void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentForContext.id, "SALES_INVOICE"); await openBusinessDocument(generated.id, { separateWindow: true, mode: "edit" }); }, "Facture generated", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]) : undefined}>
                     <Icon name="invoice" />
                     <span>Generer facture</span>
                     <strong>Alt+F</strong>
                   </button>
-                  <button type="button" className="context-menu-item danger" disabled={selectedDocumentForContext.status !== "DRAFT"} onClick={() => selectedDocumentForContext.status === "DRAFT" ? void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentForContext.id); }, "Bon de livraison annule") : undefined}>
+                  <button type="button" className="context-menu-item danger" disabled={selectedDocumentForContext.status !== "DRAFT"} onClick={() => selectedDocumentForContext.status === "DRAFT" ? void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentForContext.id); }, "Bon de livraison annule", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]) : undefined}>
                     <Icon name="cancel" />
                     <span>Annuler BL</span>
                     <strong>Esc</strong>
@@ -8027,7 +8535,7 @@ function App() {
                     <span>Reprendre dans saisie</span>
                     <strong>Alt+R</strong>
                   </button>
-                  <button type="button" className="context-menu-item" disabled={selectedPurchaseForContext.status !== "DRAFT"} onClick={() => selectedPurchaseForContext.status === "DRAFT" ? void mutate(async () => { await api.validatePurchaseInvoice(selectedPurchaseForContext.id); }, "Facture achat validee") : undefined}>
+                  <button type="button" className="context-menu-item" disabled={selectedPurchaseForContext.status !== "DRAFT"} onClick={() => selectedPurchaseForContext.status === "DRAFT" ? void mutate(async () => { await api.validatePurchaseInvoice(selectedPurchaseForContext.id); }, "Facture achat validee", ["purchaseInvoices", "suppliers", "stockLevels", "stockMovements", "accountLedger", "dashboard"]) : undefined}>
                     <Icon name="validate" />
                     <span>Valider facture</span>
                     <strong>Alt+V</strong>
@@ -8078,12 +8586,12 @@ function App() {
                     <span>Reprendre dans saisie</span>
                     <strong>Alt+R</strong>
                   </button>
-                  <button type="button" className="context-menu-item" disabled={selectedSalesForContext.status !== "DRAFT"} onClick={() => selectedSalesForContext.status === "DRAFT" ? void mutate(async () => { await api.validateSalesInvoice(selectedSalesForContext.id); }, "Facture vente validee") : undefined}>
+                  <button type="button" className="context-menu-item" disabled={selectedSalesForContext.status !== "DRAFT"} onClick={() => selectedSalesForContext.status === "DRAFT" ? void mutate(async () => { await api.validateSalesInvoice(selectedSalesForContext.id); }, "Facture vente validee", ["salesInvoices", "clients", "stockLevels", "stockMovements", "accountLedger", "dashboard"]) : undefined}>
                     <Icon name="validate" />
                     <span>Valider facture</span>
                     <strong>Alt+V</strong>
                   </button>
-                  <button type="button" className="context-menu-item" disabled={selectedSalesForContext.status !== "POSTED"} onClick={() => selectedSalesForContext.status === "POSTED" ? void mutate(async () => { await generateCreditNoteFromSalesInvoice(selectedSalesForContext.id); }, "Facture d'avoir generee") : undefined}>
+                  <button type="button" className="context-menu-item" disabled={selectedSalesForContext.status !== "POSTED"} onClick={() => selectedSalesForContext.status === "POSTED" ? void mutate(async () => { await generateCreditNoteFromSalesInvoice(selectedSalesForContext.id); }, "Facture d'avoir generee", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]) : undefined}>
                     <Icon name="invoice" />
                     <span>Generer avoir</span>
                     <strong>Alt+A</strong>
@@ -8178,293 +8686,6 @@ function App() {
                 </div>
               ) : null}
 
-              {showClientEditor ? (
-                <section className="route-page-shell">
-                  <div className="route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel client-editor-window" style={getFloatingWindowStyle("client-editor")} onMouseDown={() => focusFloatingWindow("client-editor")}>
-                    <div className="modal-header floating-window-header" onMouseDown={(event) => beginFloatingWindowDrag("client-editor", event)}>
-                      <div>
-                        <p className="eyebrow">Client</p>
-                        <h3>{editingClientId ? `Modif client ${clientForm.code}` : "Nv Client"}</h3>
-                      </div>
-                      <div className="workspace-actions">
-                        <button className="toolbar-icon" type="button" title="Nouveau client" onClick={openNewClientEditor}><Icon name="new" /></button>
-                        <button className="toolbar-icon" type="button" title="Fermer" onClick={closeClientEditor}><Icon name="close" /></button>
-                      </div>
-                    </div>
-
-                    <div className="record-toolbar">
-                      <button className="toolbar-icon" type="button" title="Nouveau client" onClick={openNewClientEditor}><Icon name="new" /></button>
-                      <button className="toolbar-icon" type="button" title="Enregistrer client" onClick={() => void mutate(async () => {
-                        const payload = {
-                          ...clientForm,
-                          code: clientForm.code || null,
-                          creditLimit: Number(clientForm.creditLimit),
-                          currentBalance: Number(clientForm.currentBalance),
-                          paymentDueDays: Number(clientForm.paymentDueDays),
-                          deliveryDueDays: Number(clientForm.deliveryDueDays),
-                          extraDiscountRate: Number(clientForm.extraDiscountRate),
-                          openingBalance: Number(clientForm.openingBalance),
-                          withholdingRate: Number(clientForm.withholdingRate),
-                          exemptionValidUntil: clientForm.exemptionValidUntil || null,
-                        };
-                        editingClientId ? await api.updateClient(editingClientId, payload) : await api.createClient(payload);
-                        closeClientEditor();
-                      }, "Client saved")}><Icon name="save" /></button>
-                      <div className="record-toolbar-title">Fiche client tunisienne</div>
-                    </div>
-
-                    <div className="record-summary-strip">
-                      <div><span>Code</span><strong>{clientForm.code || "Auto"}</strong></div>
-                      <div><span>Etat</span><strong>{clientForm.isBlocked ? "Bloque" : clientForm.isActive ? "Actif" : "Inactif"}</strong></div>
-                      <div><span>Encours max</span><strong>{money(Number(clientForm.creditLimit || 0))}</strong></div>
-                      <div><span>Solde actuel</span><strong>{money(Number(clientForm.currentBalance || 0))}</strong></div>
-                    </div>
-
-                    <div className="client-main-grid">
-                      <div className="client-primary-fields">
-                        <div className="form-grid">
-                          <Field label="Code client" value={clientForm.code} onChange={(value) => setClientForm({ ...clientForm, code: value })} />
-                          <Field label="Nom" value={clientForm.companyName} onChange={(value) => setClientForm({ ...clientForm, companyName: value })} />
-                          <Field label="Famille" value={clientForm.familyLabel} onChange={(value) => setClientForm({ ...clientForm, familyLabel: value })} />
-                          <Field label="Zone" value={clientForm.zoneLabel} onChange={(value) => setClientForm({ ...clientForm, zoneLabel: value })} />
-                          <Field label="Categorie Prix" value={clientForm.priceCategoryLabel} onChange={(value) => setClientForm({ ...clientForm, priceCategoryLabel: value })} />
-                          <Field label="Telephone" value={clientForm.phone} onChange={(value) => setClientForm({ ...clientForm, phone: value })} />
-                          <Field label="Fax" value={clientForm.fax} onChange={(value) => setClientForm({ ...clientForm, fax: value })} />
-                          <Field label="Email" value={clientForm.email} onChange={(value) => setClientForm({ ...clientForm, email: value })} />
-                          <Field label="Web" value={clientForm.website} onChange={(value) => setClientForm({ ...clientForm, website: value })} />
-                        </div>
-                      </div>
-                      <div className="client-logo-block">
-                        <div className="client-logo-placeholder">{clientForm.logoUrl ? "IMG" : "LOGO"}</div>
-                        <ToggleField label="Actif" value={clientForm.isActive} onChange={(value) => setClientForm({ ...clientForm, isActive: value })} />
-                        <label className="checkbox-field">
-                          <input type="checkbox" checked={clientForm.isBlocked} onChange={(event) => setClientForm({ ...clientForm, isBlocked: event.target.checked })} />
-                          <span>Bloque</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="tab-strip">
-                      {[
-                        ["details", "Details"],
-                        ["contact", "Contact"],
-                        ["remise", "Remise"],
-                        ["champs", "Champs libres"],
-                        ["fichiers", "Fichiers"],
-                        ["historique", "Historique"],
-                        ["comment", "Comment"],
-                      ].map(([key, label]) => (
-                        <button key={key} type="button" className={clientTab === key ? "tab-button active" : "tab-button"} onClick={() => setClientTab(key as typeof clientTab)}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {clientTab === "details" ? (
-                      <div className="client-tab-grid">
-                        <div className="client-detail-box">
-                          <Field label="Echeance reglement" type="number" value={clientForm.paymentDueDays} onChange={(value) => setClientForm({ ...clientForm, paymentDueDays: value })} />
-                          <Field label="Echeance livraison" type="number" value={clientForm.deliveryDueDays} onChange={(value) => setClientForm({ ...clientForm, deliveryDueDays: value })} />
-                          <Field label="Remise supplementaire" type="number" value={clientForm.extraDiscountRate} onChange={(value) => setClientForm({ ...clientForm, extraDiscountRate: value })} />
-                          <Field label="Solde initial" type="number" value={clientForm.openingBalance} onChange={(value) => setClientForm({ ...clientForm, openingBalance: value })} />
-                          <Field label="Encours maximum" type="number" value={clientForm.creditLimit} onChange={(value) => setClientForm({ ...clientForm, creditLimit: value })} />
-                          <Field label="Retenue" type="number" value={clientForm.withholdingRate} onChange={(value) => setClientForm({ ...clientForm, withholdingRate: value })} />
-                          <Field label="Taxe" value={clientForm.taxLabel} onChange={(value) => setClientForm({ ...clientForm, taxLabel: value })} />
-                          <Field label="Matricule fiscale" value={clientForm.taxRegistration} onChange={(value) => setClientForm({ ...clientForm, taxRegistration: value })} />
-                          <Field label="Exoneration" value={clientForm.exemptionNumber} onChange={(value) => setClientForm({ ...clientForm, exemptionNumber: value })} />
-                          <Field label="Valable jusqu'au" type="date" value={clientForm.exemptionValidUntil} onChange={(value) => setClientForm({ ...clientForm, exemptionValidUntil: value })} />
-                        </div>
-                        <div className="client-detail-box">
-                          <label className="checkbox-field"><input type="checkbox" checked={clientForm.stampFiscalEnabled} onChange={(event) => setClientForm({ ...clientForm, stampFiscalEnabled: event.target.checked })} /><span>Timbre fiscal</span></label>
-                          <label className="checkbox-field"><input type="checkbox" checked={clientForm.vatExempt} onChange={(event) => setClientForm({ ...clientForm, vatExempt: event.target.checked })} /><span>Exonere de TVA</span></label>
-                          <label className="radio-field"><input type="radio" checked={clientForm.vatLiabilityStatus === "ASSUJETTI"} onChange={() => setClientForm({ ...clientForm, vatLiabilityStatus: "ASSUJETTI" })} /><span>Assujetti</span></label>
-                          <label className="radio-field"><input type="radio" checked={clientForm.vatLiabilityStatus === "NON_ASSUJETTI"} onChange={() => setClientForm({ ...clientForm, vatLiabilityStatus: "NON_ASSUJETTI" })} /><span>Non assujetti</span></label>
-                          <label className="radio-field"><input type="radio" checked={clientForm.vatLiabilityStatus === "EXONERE"} onChange={() => setClientForm({ ...clientForm, vatLiabilityStatus: "EXONERE" })} /><span>Exonere</span></label>
-                          <label className="checkbox-field"><input type="checkbox" checked={clientForm.allowTemporaryGlobalPrice} onChange={(event) => setClientForm({ ...clientForm, allowTemporaryGlobalPrice: event.target.checked })} /><span>Passager global</span></label>
-                          <Field label="Solde actuel" type="number" value={clientForm.currentBalance} onChange={(value) => setClientForm({ ...clientForm, currentBalance: value })} />
-                          <Field label="Adresse principale" value={clientForm.address} onChange={(value) => setClientForm({ ...clientForm, address: value })} />
-                          <Field label="Ville" value={clientForm.city} onChange={(value) => setClientForm({ ...clientForm, city: value })} />
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {clientTab === "contact" ? (
-                      <div className="client-tab-grid">
-                        <div className="panel-subgrid">
-                          <div className="panel-heading"><div><h3>Adresses</h3></div><button className="button secondary compact-button" type="button" onClick={() => setClientForm({ ...clientForm, addresses: [...clientForm.addresses, createEmptyClientAddress()] })}>Ajouter</button></div>
-                          <div className="table-wrap">
-                            <table>
-                              <thead><tr><th>Label</th><th>Adresse</th><th>Ville</th><th>Pays</th><th></th></tr></thead>
-                              <tbody>
-                                {clientForm.addresses.map((address, index) => (
-                                  <tr key={`address-${index}`}>
-                                    <td><input value={address.label} onChange={(event) => updateClientAddress(index, "label", event.target.value)} /></td>
-                                    <td><input value={address.addressLine1} onChange={(event) => updateClientAddress(index, "addressLine1", event.target.value)} /></td>
-                                    <td><input value={address.city} onChange={(event) => updateClientAddress(index, "city", event.target.value)} /></td>
-                                    <td><input value={address.country} onChange={(event) => updateClientAddress(index, "country", event.target.value)} /></td>
-                                    <td>{clientForm.addresses.length > 1 ? <button type="button" onClick={() => setClientForm({ ...clientForm, addresses: clientForm.addresses.filter((_, itemIndex) => itemIndex !== index) })}>X</button> : null}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                        <div className="panel-subgrid">
-                          <div className="panel-heading"><div><h3>Contacts</h3></div><button className="button secondary compact-button" type="button" onClick={() => setClientForm({ ...clientForm, contacts: [...clientForm.contacts, createEmptyClientContact()] })}>Ajouter</button></div>
-                          <div className="table-wrap">
-                            <table>
-                              <thead><tr><th>Nom</th><th>Fonction</th><th>Telephone</th><th>Email</th><th></th></tr></thead>
-                              <tbody>
-                                {clientForm.contacts.map((contact, index) => (
-                                  <tr key={`contact-${index}`}>
-                                    <td><input value={contact.fullName} onChange={(event) => updateClientContact(index, "fullName", event.target.value)} /></td>
-                                    <td><input value={contact.roleLabel} onChange={(event) => updateClientContact(index, "roleLabel", event.target.value)} /></td>
-                                    <td><input value={contact.phone} onChange={(event) => updateClientContact(index, "phone", event.target.value)} /></td>
-                                    <td><input value={contact.email} onChange={(event) => updateClientContact(index, "email", event.target.value)} /></td>
-                                    <td>{clientForm.contacts.length > 1 ? <button type="button" onClick={() => setClientForm({ ...clientForm, contacts: clientForm.contacts.filter((_, itemIndex) => itemIndex !== index) })}>X</button> : null}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {clientTab === "remise" ? (
-                      <div className="client-tab-grid">
-                        <Field label="Categorie prix" value={clientForm.priceCategoryLabel} onChange={(value) => setClientForm({ ...clientForm, priceCategoryLabel: value })} />
-                        <Field label="Remise supplementaire" type="number" value={clientForm.extraDiscountRate} onChange={(value) => setClientForm({ ...clientForm, extraDiscountRate: value })} />
-                      </div>
-                    ) : null}
-
-                    {clientTab === "champs" ? (
-                      <div className="client-tab-grid">
-                        <Field label="Famille" value={clientForm.familyLabel} onChange={(value) => setClientForm({ ...clientForm, familyLabel: value })} />
-                        <Field label="Zone" value={clientForm.zoneLabel} onChange={(value) => setClientForm({ ...clientForm, zoneLabel: value })} />
-                      </div>
-                    ) : null}
-
-                    {clientTab === "fichiers" ? <p className="panel-subtle">Zone reservee pour pieces jointes et documents client.</p> : null}
-                    {clientTab === "historique" ? <p className="panel-subtle">Historique commercial, factures, reglements et mouvements client a enrichir avec les prochains modules.</p> : null}
-                    {clientTab === "comment" ? <label className="field"><span>Commentaire</span><textarea rows={4} value={clientForm.comment} onChange={(event) => setClientForm({ ...clientForm, comment: event.target.value })} /></label> : null}
-
-                    <div className="form-actions">
-                      <button className="button secondary" type="button" onClick={closeClientEditor}>Fermer</button>
-                      <button className="button primary" type="button" onClick={() => void mutate(async () => {
-                        const payload = {
-                          ...clientForm,
-                          code: clientForm.code || null,
-                          creditLimit: Number(clientForm.creditLimit),
-                          currentBalance: Number(clientForm.currentBalance),
-                          paymentDueDays: Number(clientForm.paymentDueDays),
-                          deliveryDueDays: Number(clientForm.deliveryDueDays),
-                          extraDiscountRate: Number(clientForm.extraDiscountRate),
-                          openingBalance: Number(clientForm.openingBalance),
-                          withholdingRate: Number(clientForm.withholdingRate),
-                          exemptionValidUntil: clientForm.exemptionValidUntil || null,
-                        };
-                        editingClientId ? await api.updateClient(editingClientId, payload) : await api.createClient(payload);
-                        closeClientEditor();
-                      }, "Client saved")}>Enregistrer</button>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
-              {showClientDetails && currentClientWorkspace ? (
-                <section className="route-page-shell">
-                  <div className="route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel" style={getFloatingWindowStyle("client-details")} onMouseDown={() => focusFloatingWindow("client-details")}>
-                    <div className="modal-header floating-window-header" onMouseDown={(event) => beginFloatingWindowDrag("client-details", event)}>
-                      <div>
-                        <p className="eyebrow">Client</p>
-                        <h3>{currentClientWorkspace.companyName}</h3>
-                      </div>
-                      <button className="toolbar-icon" type="button" onClick={() => closeStandaloneOrNavigate({ section: "clients", view: "overview", entityId: null, documentType: null })}><Icon name="close" /></button>
-                    </div>
-                    <div className="client-account-panel">
-                      <div className="client-account-summary">
-                        <div><span>Code</span><strong>{currentClientWorkspace.code}</strong></div>
-                        <div><span>Solde</span><strong>{money(currentClientWorkspace.currentBalance)}</strong></div>
-                        <div><span>Encours Max</span><strong>{money(currentClientWorkspace.creditLimit)}</strong></div>
-                        <div><span>Etat</span><strong>{currentClientWorkspace.isBlocked ? "Bloque" : "Actif"}</strong></div>
-                      </div>
-                      <div className="client-account-grid">
-                        <div className="table-wrap">
-                          <table>
-                            <thead><tr><th colSpan={4}>Factures client</th></tr><tr><th>Facture</th><th>Date</th><th>Total</th><th>Reste</th></tr></thead>
-                            <tbody>
-                              {currentClientInvoices.slice(0, 6).map((invoice) => (
-                                <tr key={invoice.id}>
-                                  <td>
-                                    <button
-                                      className="inline-link-button"
-                                      type="button"
-                                      onClick={() => openSalesInvoiceOperation(invoice.id, { mode: "view", separateWindow: true })}
-                                    >
-                                      {invoice.invoiceNumber}
-                                    </button>
-                                  </td>
-                                  <td>{new Date(invoice.issueDate).toLocaleDateString("fr-TN")}</td>
-                                  <td>{money(invoice.totalAmount)}</td>
-                                  <td>{money(invoice.balanceDue)}</td>
-                                </tr>
-                              ))}
-                              {currentClientInvoices.length === 0 ? <tr><td colSpan={4}>Aucune facture.</td></tr> : null}
-                            </tbody>
-                          </table>
-                        </div>
-                        <div className="table-wrap">
-                          <table>
-                            <thead><tr><th colSpan={4}>Reglements</th></tr><tr><th>No.</th><th>Date</th><th>Mode</th><th>Montant</th></tr></thead>
-                            <tbody>
-                              {currentClientPayments.slice(0, 6).map((payment) => (
-                                <tr key={payment.id}>
-                                  <td>
-                                    <button className="inline-link-button" type="button" onClick={() => openPaymentOperation(payment.id)}>
-                                      {payment.paymentNumber}
-                                    </button>
-                                  </td>
-                                  <td>{new Date(payment.paymentDate).toLocaleDateString("fr-TN")}</td>
-                                  <td>{payment.paymentMethodName}</td>
-                                  <td>{money(payment.amount)}</td>
-                                </tr>
-                              ))}
-                              {currentClientPayments.length === 0 ? <tr><td colSpan={4}>Aucun reglement.</td></tr> : null}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                      <div className="table-wrap">
-                        <table>
-                          <thead><tr><th colSpan={5}>Historique compte client</th></tr><tr><th>Date</th><th>Libelle</th><th>Debit</th><th>Credit</th><th>Document</th></tr></thead>
-                          <tbody>
-                            {currentClientLedgerEntries.slice(0, 8).map((entry) => (
-                              <tr key={entry.id}>
-                                <td>{new Date(entry.entryDate).toLocaleDateString("fr-TN")}</td>
-                                <td>{entry.description}</td>
-                                <td>{money(entry.debitAmount)}</td>
-                                <td>{money(entry.creditAmount)}</td>
-                                <td>
-                                  {entry.documentId || entry.paymentId ? (
-                                    <button className="inline-link-button" type="button" onClick={() => openAccountLedgerOperation(entry)}>
-                                      {entry.documentNumber ?? entry.paymentNumber ?? "Ouvrir operation"}
-                                    </button>
-                                  ) : (
-                                    entry.documentNumber ?? entry.paymentNumber ?? "-"
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                            {currentClientLedgerEntries.length === 0 ? <tr><td colSpan={5}>Aucune ecriture.</td></tr> : null}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
               {showSupplierEditor ? (
                 <section className="route-page-shell">
                   <div className={`route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel supplier-editor-window ${isSupplierReadOnlyView ? "read-only-editor-window" : ""}`} style={getFloatingWindowStyle("supplier-editor")} onMouseDown={() => focusFloatingWindow("supplier-editor")}>
@@ -8486,7 +8707,7 @@ function App() {
                           const payload = { ...supplierForm, currentBalance: Number(supplierForm.currentBalance) };
                           editingSupplierId ? await api.updateSupplier(editingSupplierId, payload) : await api.createSupplier(payload);
                           closeSupplierEditor();
-                        }, "Supplier saved")}><Icon name="save" /></button>
+                        }, "Supplier saved", ["suppliers"])}><Icon name="save" /></button>
                       )}
                       <div className="record-toolbar-title">{isSupplierReadOnlyView ? "Consultation fournisseur" : "Fiche fournisseur"}</div>
                     </div>
@@ -8598,170 +8819,23 @@ function App() {
               ) : null}
 
               {showProductEditor ? (
-                <section className="route-page-shell">
-                  <div className={`route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel product-editor-window ${isProductReadOnlyView ? "read-only-editor-window" : ""}`} style={getFloatingWindowStyle("product-editor")} onMouseDown={() => focusFloatingWindow("product-editor")}>
-                    <div className="modal-header floating-window-header" onMouseDown={(event) => beginFloatingWindowDrag("product-editor", event)}>
-                      <div><p className="eyebrow">Produit</p><h3>{isProductReadOnlyView ? `Fiche article ${productForm.code || ""}` : editingProductId ? `Modif article ${productForm.code || ""}` : "Nv Article"}</h3></div>
-                      <button className="toolbar-icon" type="button" onClick={closeProductEditor}><Icon name="close" /></button>
-                    </div>
-                    <div className="record-toolbar">
-                      <button className="toolbar-icon" type="button" title="Nouveau article" onClick={() => openProductEditor()}><Icon name="new" /></button>
-                      {isProductReadOnlyView ? (
-                        <button className="toolbar-icon" type="button" title="Modifier article" onClick={() => {
-                          const product = products.find((item) => item.id === editingProductId);
-                          if (product) {
-                            openProductEditor(product);
-                          }
-                        }}><Icon name="edit" /></button>
-                      ) : (
-                        <button className="toolbar-icon" type="button" title="Enregistrer article" onClick={() => void mutate(() => persistProductForm(), "Article enregistre")}><Icon name="save" /></button>
-                      )}
-                      <div className="record-toolbar-title">{isProductReadOnlyView ? "Consultation article" : "Fiche article"}</div>
-                    </div>
-                    <div className="record-summary-strip">
-                      <div><span>Code</span><strong>{productForm.code || "-"}</strong></div>
-                      <div><span>Code-barres</span><strong>{productForm.barcode || "-"}</strong></div>
-                      <div><span>Prix vente</span><strong>{money(Number(productForm.wholesalePrice || 0))}</strong></div>
-                      <div><span>TVA</span><strong>{Number(productForm.taxRate || 0)}%</strong></div>
-                    </div>
-                    {isProductReadOnlyView ? <div className="read-only-banner">Mode consultation. Utilisez Modifier pour changer cette fiche article.</div> : null}
-                    <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
-                      <div className="product-sheet-grid">
-                        <div className="product-sheet-main">
-                          <div className="product-identity-grid">
-                            <label className={`field compact-field ${productFormErrors.code ? "has-error" : ""}`}>
-                              <span>Code <em className="required-marker" aria-hidden="true">*</em></span>
-                              <input value={productForm.code} onChange={(event) => { setProductForm({ ...productForm, code: event.target.value }); if (productFormErrors.code) setProductFormErrors({ ...productFormErrors, code: undefined }); }} />
-                              {productFormErrors.code ? <small className="field-error">{productFormErrors.code}</small> : null}
-                            </label>
-                            <label className={`field compact-field field-span-2 ${productFormErrors.name ? "has-error" : ""}`}>
-                              <span>Designation <em className="required-marker" aria-hidden="true">*</em></span>
-                              <input value={productForm.name} onChange={(event) => { setProductForm({ ...productForm, name: event.target.value }); if (productFormErrors.name) setProductFormErrors({ ...productFormErrors, name: undefined }); }} />
-                              {productFormErrors.name ? <small className="field-error">{productFormErrors.name}</small> : null}
-                            </label>
-                            <label className="field compact-field"><span>Nature</span><select value="BIEN" onChange={() => undefined}><option value="BIEN">Bien</option><option value="SERVICE">Service</option></select></label>
-                            <label className={`field compact-field ${productFormErrors.categoryId ? "has-error" : ""}`}>
-                              <span>G. Famille <em className="required-marker" aria-hidden="true">*</em></span>
-                              <select value={productForm.categoryId} onChange={(event) => { setProductForm({ ...productForm, categoryId: event.target.value }); if (productFormErrors.categoryId) setProductFormErrors({ ...productFormErrors, categoryId: undefined }); }}><option value="">Choisir</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-                              {productFormErrors.categoryId ? <small className="field-error">{productFormErrors.categoryId}</small> : null}
-                            </label>
-                            <label className="field compact-field"><span>Unite</span><input value={productForm.unitLabel} onChange={(event) => setProductForm({ ...productForm, unitLabel: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Conditionnement</span><input value={productForm.packagingFormat} onChange={(event) => setProductForm({ ...productForm, packagingFormat: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Code-barres</span><input value={productForm.barcode} onChange={(event) => setProductForm({ ...productForm, barcode: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Stock depot</span><input value={currentEditingProduct ? `${currentEditingProduct.totalStock}` : "0"} readOnly /></label>
-                            <label className="field compact-field"><span>Etat</span><select value={productForm.isActive ? "active" : "inactive"} onChange={(event) => setProductForm({ ...productForm, isActive: event.target.value === "active" })}><option value="active">Actif</option><option value="inactive">Inactif</option></select></label>
-                          </div>
-                        </div>
-                        <aside className="product-sheet-side">
-                          <div className="product-barcode-card">
-                            <p>Code a barres</p>
-                            <strong>{productForm.barcode || "----------"}</strong>
-                          </div>
-                          <div className="product-image-card">
-                            <div className="product-image-placeholder">{productForm.code ? productForm.code.slice(0, 6) : "ARTICLE"}</div>
-                            <div className="product-side-meta">
-                              <span>{currentEditingProduct ? `Stock: ${currentEditingProduct.totalStock}` : "Nouveau produit"}</span>
-                              <span>{currentEditingProductCategoryName}</span>
-                              <label className="checkbox-field compact-checkbox">
-                                <input type="checkbox" checked={!productForm.isActive} onChange={(event) => setProductForm({ ...productForm, isActive: !event.target.checked })} />
-                                <span>Bloque</span>
-                              </label>
-                            </div>
-                          </div>
-                        </aside>
-                      </div>
-                    </fieldset>
-                    <div className="tab-strip product-tab-strip">
-                      {[
-                        ["tarifs", "Tarifs"],
-                        ["complement", "Complement"],
-                        ["notes", "Notes"],
-                      ].map(([key, label]) => (
-                        <button key={key} type="button" className={productTab === key ? "tab-button active" : "tab-button"} onClick={() => setProductTab(key as typeof productTab)}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    {productTab === "tarifs" ? (
-                      <div className="product-tarif-layout">
-                        <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
-                          <div className="product-tarif-grid">
-                            <label className={`field compact-field ${productFormErrors.purchasePrice ? "has-error" : ""}`}>
-                              <span>Prix Achat HT <em className="required-marker" aria-hidden="true">*</em></span>
-                              <input type="number" min="0" step="0.001" value={productForm.purchasePrice} onChange={(event) => { setProductForm({ ...productForm, purchasePrice: event.target.value }); if (productFormErrors.purchasePrice) setProductFormErrors({ ...productFormErrors, purchasePrice: undefined }); }} />
-                              {productFormErrors.purchasePrice ? <small className="field-error">{productFormErrors.purchasePrice}</small> : null}
-                            </label>
-                            <label className={`field compact-field ${productFormErrors.wholesalePrice ? "has-error" : ""}`}>
-                              <span>Prix Vente HT <em className="required-marker" aria-hidden="true">*</em></span>
-                              <input type="number" min="0" step="0.001" value={productForm.wholesalePrice} onChange={(event) => { setProductForm({ ...productForm, wholesalePrice: event.target.value }); if (productFormErrors.wholesalePrice) setProductFormErrors({ ...productFormErrors, wholesalePrice: undefined }); }} />
-                              {productFormErrors.wholesalePrice ? <small className="field-error">{productFormErrors.wholesalePrice}</small> : null}
-                            </label>
-                            <label className={`field compact-field ${productFormErrors.retailPrice ? "has-error" : ""}`}>
-                              <span>Prix Retail</span>
-                              <input type="number" min="0" step="0.001" value={productForm.retailPrice} onChange={(event) => { setProductForm({ ...productForm, retailPrice: event.target.value }); if (productFormErrors.retailPrice) setProductFormErrors({ ...productFormErrors, retailPrice: undefined }); }} />
-                              {productFormErrors.retailPrice ? <small className="field-error">{productFormErrors.retailPrice}</small> : null}
-                            </label>
-                            <label className={`field compact-field ${productFormErrors.taxRate ? "has-error" : ""}`}>
-                              <span>TVA Vente (%)</span>
-                              <input type="number" min="0" max="100" step="0.01" value={productForm.taxRate} onChange={(event) => { setProductForm({ ...productForm, taxRate: event.target.value }); if (productFormErrors.taxRate) setProductFormErrors({ ...productFormErrors, taxRate: undefined }); }} />
-                              {productFormErrors.taxRate ? <small className="field-error">{productFormErrors.taxRate}</small> : null}
-                            </label>
-                            <label className={`field compact-field ${productFormErrors.reorderPoint ? "has-error" : ""}`}>
-                              <span>Seuil alerte <em className="required-marker" aria-hidden="true">*</em></span>
-                              <input type="number" min="0" step="1" value={productForm.reorderPoint} onChange={(event) => { setProductForm({ ...productForm, reorderPoint: event.target.value }); if (productFormErrors.reorderPoint) setProductFormErrors({ ...productFormErrors, reorderPoint: undefined }); }} />
-                              {productFormErrors.reorderPoint ? <small className="field-error">{productFormErrors.reorderPoint}</small> : null}
-                            </label>
-                            <label className="field compact-field"><span>Marge approx.</span><input readOnly value={Number(productForm.wholesalePrice || 0) > 0 ? `${Math.max((((Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.wholesalePrice || 1), 1)) * 100), 0).toFixed(2)} %` : "0 %"} /></label>
-                            <label className="field compact-field"><span>Prix Vente TTC</span><input readOnly value={money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label>
-                            <label className="field compact-field"><span>Prix Retail TTC</span><input readOnly value={money(Number(productForm.retailPrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label>
-                            <label className="field compact-field"><span>Etat article</span><input readOnly value={productForm.isActive ? "Actif" : "Inactif"} /></label>
-                          </div>
-                        </fieldset>
-                        <div className="product-pricing-card">
-                          <h4>Lecture rapide</h4>
-                          <div><span>Achat</span><strong>{money(Number(productForm.purchasePrice || 0))}</strong></div>
-                          <div><span>Vente grossiste</span><strong>{money(Number(productForm.wholesalePrice || 0))}</strong></div>
-                          <div><span>Vente detail</span><strong>{money(Number(productForm.retailPrice || 0))}</strong></div>
-                          <div><span>TTC approx.</span><strong>{money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div>
-                        </div>
-                      </div>
-                    ) : null}
-                    {productTab === "complement" ? (
-                      <div className="product-complement-layout">
-                        <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
-                          <div className="compact-form-grid product-complement-grid">
-                            <label className="field compact-field"><span>Unite</span><input value={productForm.unitLabel} onChange={(event) => setProductForm({ ...productForm, unitLabel: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Conditionnement</span><input value={productForm.packagingFormat} onChange={(event) => setProductForm({ ...productForm, packagingFormat: event.target.value })} /></label>
-                            <label className="field compact-field"><span>Famille</span><select value={productForm.categoryId} onChange={(event) => setProductForm({ ...productForm, categoryId: event.target.value })}><option value="">Choisir</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                            <label className="field compact-field"><span>Etat article</span><select value={productForm.isActive ? "active" : "inactive"} onChange={(event) => setProductForm({ ...productForm, isActive: event.target.value === "active" })}><option value="active">Actif</option><option value="inactive">Inactif</option></select></label>
-                          </div>
-                        </fieldset>
-                        <div className="product-complement-note">
-                          <h4>Lecture article</h4>
-                          <p>Cette fiche reste compacte pour une saisie rapide en grossiste: code, designation, famille, tarifs, TVA et conditionnement visibles sans trop de champs hauts.</p>
-                        </div>
-                      </div>
-                    ) : null}
-                    {productTab === "notes" ? (
-                      <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
-                        <label className="field compact-field product-notes-panel"><span>Description / aide</span><textarea rows={4} value={productForm.description} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} /></label>
-                      </fieldset>
-                    ) : null}
-                    <div className="form-actions">
-                      <button className="button secondary" type="button" onClick={closeProductEditor}>Fermer</button>
-                      {isProductReadOnlyView ? (
-                        <button className="button primary" type="button" onClick={() => {
-                          const product = products.find((item) => item.id === editingProductId);
-                          if (product) {
-                            openProductEditor(product);
-                          }
-                        }}>Modifier</button>
-                      ) : (
-                        <button className="button primary" type="button" onClick={() => void mutate(() => persistProductForm(), "Article enregistre")}>Enregistrer</button>
-                      )}
-                    </div>
-                  </div>
-                </section>
+                <ProductEditor
+                  key={editingProductId ?? "new"}
+                  product={editingProductId ? products.find((item) => item.id === editingProductId) ?? null : null}
+                  isProductReadOnlyView={isProductReadOnlyView}
+                  categories={categories}
+                  suppliers={suppliers}
+                  warehouses={warehouses}
+                  stockLevels={stockLevels}
+                  api={api}
+                  mutate={mutate}
+                  openProductEditor={openProductEditor}
+                  closeProductEditor={closeProductEditor}
+                  floatingStyle={getFloatingWindowStyle("product-editor")}
+                  onPanelMouseDown={() => focusFloatingWindow("product-editor")}
+                    onHeaderMouseDown={(event) => beginFloatingWindowDrag("product-editor", event)}
+                    onError={(nextMessage) => setError(nextMessage)}
+                  />
               ) : null}
 
               {active === "stock" ? (
@@ -8775,7 +8849,7 @@ function App() {
                         <label className="field"><span>Type</span><select value={adjustmentForm.type} onChange={(event) => setAdjustmentForm({ ...adjustmentForm, type: event.target.value })}><option value="OPENING_BALANCE">Opening Balance</option><option value="ADJUSTMENT_IN">Adjustment In</option><option value="ADJUSTMENT_OUT">Adjustment Out</option><option value="RETURN_IN">Return In</option><option value="RETURN_OUT">Return Out</option></select></label>
                         <Field label="Quantity Delta" type="number" value={adjustmentForm.quantityDelta} onChange={(value) => setAdjustmentForm({ ...adjustmentForm, quantityDelta: value })} />
                       </div>
-                      <div className="form-actions"><button className="button primary" type="button" onClick={() => void mutate(async () => { await api.adjustStock({ ...adjustmentForm, quantityDelta: Number(adjustmentForm.quantityDelta) }); setAdjustmentForm(emptyAdjustment); }, "Stock adjusted")}>Apply Adjustment</button></div>
+                      <div className="form-actions"><button className="button primary" type="button" onClick={() => void mutate(async () => { await api.adjustStock({ ...adjustmentForm, quantityDelta: Number(adjustmentForm.quantityDelta) }); setAdjustmentForm(emptyAdjustment); }, "Stock adjusted", ["stockLevels", "stockMovements", "dashboard"])}>Apply Adjustment</button></div>
                     </article>
                     <article className="panel table-panel">
                       <div className="panel-heading"><div><p className="eyebrow">Stock Levels</p><h3>Warehouse quantities</h3></div><input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" /></div>
