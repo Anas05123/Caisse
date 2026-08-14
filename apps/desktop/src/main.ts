@@ -12,6 +12,7 @@ const defaultConfig: DesktopConfig = {
 
 let currentConfig = defaultConfig;
 let mainWindowRef: BrowserWindow | null = null;
+let mainWindowPromise: Promise<BrowserWindow> | null = null;
 let loginWindowRef: BrowserWindow | null = null;
 let loginWindowDecisionMade = false;
 
@@ -25,21 +26,21 @@ interface WindowSizePreset {
 }
 
 const sectionWindowPresets: Record<string, WindowSizePreset> = {
-  accounting: { width: 1320, height: 840, minWidth: 1080, minHeight: 700, marginX: 32, marginY: 48 },
-  documents: { width: 1400, height: 900, minWidth: 1180, minHeight: 760, marginX: 24, marginY: 36 },
-  sales: { width: 1360, height: 860, minWidth: 1120, minHeight: 720, marginX: 28, marginY: 44 },
-  purchases: { width: 1360, height: 860, minWidth: 1120, minHeight: 720, marginX: 28, marginY: 44 },
-  products: { width: 1540, height: 940, minWidth: 1240, minHeight: 780, marginX: 16, marginY: 28 },
-  clients: { width: 1280, height: 820, minWidth: 1040, minHeight: 680, marginX: 36, marginY: 56 },
-  suppliers: { width: 1280, height: 820, minWidth: 1040, minHeight: 680, marginX: 36, marginY: 56 },
-  stock: { width: 1360, height: 860, minWidth: 1120, minHeight: 720, marginX: 28, marginY: 44 },
-  reports: { width: 1320, height: 840, minWidth: 1080, minHeight: 700, marginX: 32, marginY: 48 },
-  payments: { width: 1240, height: 800, minWidth: 1040, minHeight: 680, marginX: 40, marginY: 56 },
-  settings: { width: 1180, height: 780, minWidth: 980, minHeight: 660, marginX: 52, marginY: 72 },
-  categories: { width: 1120, height: 740, minWidth: 940, minHeight: 620, marginX: 64, marginY: 84 },
-  warehouses: { width: 1120, height: 740, minWidth: 940, minHeight: 620, marginX: 64, marginY: 84 },
-  roles: { width: 1180, height: 780, minWidth: 980, minHeight: 660, marginX: 52, marginY: 72 },
-  users: { width: 1240, height: 800, minWidth: 1040, minHeight: 680, marginX: 44, marginY: 64 },
+  accounting: { width: 1480, height: 920, minWidth: 1180, minHeight: 720, marginX: 24, marginY: 36 },
+  documents: { width: 1720, height: 980, minWidth: 1320, minHeight: 760, marginX: 12, marginY: 16 },
+  sales: { width: 1540, height: 920, minWidth: 1200, minHeight: 720, marginX: 20, marginY: 32 },
+  purchases: { width: 1540, height: 920, minWidth: 1200, minHeight: 720, marginX: 20, marginY: 32 },
+  products: { width: 1680, height: 980, minWidth: 1280, minHeight: 760, marginX: 16, marginY: 24 },
+  clients: { width: 1480, height: 900, minWidth: 1160, minHeight: 700, marginX: 24, marginY: 36 },
+  suppliers: { width: 1480, height: 900, minWidth: 1160, minHeight: 700, marginX: 24, marginY: 36 },
+  stock: { width: 1540, height: 920, minWidth: 1200, minHeight: 720, marginX: 20, marginY: 32 },
+  reports: { width: 1480, height: 920, minWidth: 1180, minHeight: 720, marginX: 24, marginY: 36 },
+  payments: { width: 1420, height: 880, minWidth: 1120, minHeight: 680, marginX: 28, marginY: 40 },
+  settings: { width: 1360, height: 840, minWidth: 1080, minHeight: 660, marginX: 36, marginY: 48 },
+  categories: { width: 1320, height: 820, minWidth: 1040, minHeight: 640, marginX: 40, marginY: 52 },
+  warehouses: { width: 1320, height: 820, minWidth: 1040, minHeight: 640, marginX: 40, marginY: 52 },
+  roles: { width: 1320, height: 820, minWidth: 1040, minHeight: 640, marginX: 40, marginY: 52 },
+  users: { width: 1380, height: 860, minWidth: 1080, minHeight: 660, marginX: 32, marginY: 44 },
 };
 
 const defaultMainWindowPreset: WindowSizePreset = {
@@ -123,10 +124,19 @@ function getWindowSize(section: string | undefined, query: Record<string, string
     ? sectionWindowPresets[sectionKey] ?? defaultStandaloneWindowPreset
     : defaultMainWindowPreset;
 
+  const isNewDocument = Boolean(query?.newDocument);
   const isDocumentOperation = sectionKey === "documents" && query?.standalone === "1";
-  const adjustedPreset = isDocumentOperation
-    ? { ...preset, width: 1400, height: 900, minWidth: 1180, minHeight: 740 }
-    : preset;
+
+  let adjustedPreset = preset;
+  if (isDocumentOperation) {
+    if (isNewDocument) {
+      // Nouveau BL: Moderately enlarged to 1480px x 840px
+      adjustedPreset = { ...preset, width: 1480, height: 840, minWidth: 1180, minHeight: 700, marginX: 24, marginY: 32 };
+    } else {
+      // ALL BL's / Existing documents viewer: Increased spacious size 1720px x 980px
+      adjustedPreset = { ...preset, width: 1720, height: 980, minWidth: 1320, minHeight: 760, marginX: 12, marginY: 16 };
+    }
+  }
 
   const width = clampWindowDimension(adjustedPreset.width, workArea.width, adjustedPreset.marginX, adjustedPreset.minWidth);
   const height = clampWindowDimension(adjustedPreset.height, workArea.height, adjustedPreset.marginY, adjustedPreset.minHeight);
@@ -179,7 +189,7 @@ function getRendererEntry() {
   if (!app.isPackaged) {
     return {
       mode: "url" as const,
-      value: process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173",
+      value: process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5174",
     };
   }
 
@@ -381,15 +391,26 @@ async function createMainWindow() {
     return mainWindowRef;
   }
 
-  const mainWindow = await createAppWindow();
-  mainWindowRef = mainWindow;
-  mainWindow.on("closed", () => {
-    if (mainWindowRef === mainWindow) {
-      mainWindowRef = null;
-    }
-  });
+  // Concurrent calls (e.g. the login renderer bootstrapping twice in dev StrictMode,
+  // or a double-click on the login button) must share a single creation promise.
+  // The ref is only assigned after loadURL resolves, so without this both calls
+  // would see an empty ref and open two dashboards.
+  if (!mainWindowPromise) {
+    mainWindowPromise = (async () => {
+      const mainWindow = await createAppWindow();
+      mainWindowRef = mainWindow;
+      mainWindow.on("closed", () => {
+        if (mainWindowRef === mainWindow) {
+          mainWindowRef = null;
+        }
+      });
+      return mainWindow;
+    })().finally(() => {
+      mainWindowPromise = null;
+    });
+  }
 
-  return mainWindow;
+  return mainWindowPromise;
 }
 
 async function createLoginWindow() {
@@ -542,6 +563,26 @@ ipcMain.handle("desktop:open-dashboard", async (event) => {
   }
 });
 
+ipcMain.handle("desktop:logout", async (event) => {
+  loginWindowDecisionMade = true;
+
+  const senderWindow = BrowserWindow.fromWebContents(event.sender);
+
+  // Create (and show) the separate login window BEFORE closing the sender window,
+  // otherwise window-all-closed would fire and quit the whole app.
+  const loginWindow =
+    loginWindowRef && !loginWindowRef.isDestroyed() ? loginWindowRef : await createLoginWindow();
+
+  if (loginWindow && !loginWindow.isDestroyed()) {
+    loginWindow.show();
+    loginWindow.focus();
+  }
+
+  if (senderWindow && !senderWindow.isDestroyed()) {
+    senderWindow.close();
+  }
+});
+
 ipcMain.handle("desktop:show-login-window", () => {
   loginWindowDecisionMade = true;
 
@@ -607,27 +648,56 @@ ipcMain.handle("desktop:export-pdf-html", async (_event, payload: { html: string
   }
 });
 
-app.whenReady().then(async () => {
-  currentConfig = await loadConfig();
-  await createLoginWindow();
+// Single-instance lock: launching the app while another instance is running must not
+// open a second app. Instead, the new launch focuses the already-running instance.
+// Without this, every launch (double-click, startup + manual, leftover process) spawns
+// its own login window + dashboard, which looks like "the app opens twice".
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
-  // Safety net: if the renderer never decides (valid session -> dashboard, no session -> show login),
-  // reveal the login window so the user is never left with nothing.
-  setTimeout(() => {
-    if (!loginWindowDecisionMade && loginWindowRef && !loginWindowRef.isDestroyed()) {
-      loginWindowRef.show();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const existingWindow =
+      mainWindowRef && !mainWindowRef.isDestroyed()
+        ? mainWindowRef
+        : loginWindowRef && !loginWindowRef.isDestroyed()
+          ? loginWindowRef
+          : null;
+
+    if (!existingWindow) {
+      return;
     }
-  }, 8000);
 
-  app.on("activate", async () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      await createLoginWindow();
+    if (existingWindow.isMinimized()) {
+      existingWindow.restore();
+    }
+
+    existingWindow.focus();
+  });
+
+  app.whenReady().then(async () => {
+    currentConfig = await loadConfig();
+    await createLoginWindow();
+
+    // Safety net: if the renderer never decides (valid session -> dashboard, no session -> show login),
+    // reveal the login window so the user is never left with nothing.
+    setTimeout(() => {
+      if (!loginWindowDecisionMade && loginWindowRef && !loginWindowRef.isDestroyed()) {
+        loginWindowRef.show();
+      }
+    }, 8000);
+
+    app.on("activate", async () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        await createLoginWindow();
+      }
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
     }
   });
-});
-
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
+}

@@ -1,0 +1,9 @@
+(node:38832) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+npm error Lifecycle script `dev` failed with error:
+npm error code 4294967295
+npm error path C:\Users\Anas\Desktop\ALL ASSETS\Application for caisse\apps\api
+npm error workspace api@0.1.0
+npm error location C:\Users\Anas\Desktop\ALL ASSETS\Application for caisse\apps\api
+npm error command failed
+npm error command C:\WINDOWS\system32\cmd.exe /d /s /c tsx watch src/index.ts

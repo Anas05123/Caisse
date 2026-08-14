@@ -1,0 +1,13 @@
+
+DevTools listening on ws://127.0.0.1:9334/devtools/browser/a8ab03c4-2584-4d32-9110-cfe0d84eb226
+[6156:0813/231236.058:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[6156:0813/231236.059:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[6156:0813/231236.058:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[6156:0813/231236.065:ERROR:disk_cache.cc(216)] Unable to create cache
+[6156:0813/231236.067:ERROR:gpu_disk_cache.cc(711)] Gpu Cache Creation failed: -2
+[6156:0813/231236.069:ERROR:disk_cache.cc(216)] Unable to create cache
+[6156:0813/231236.069:ERROR:gpu_disk_cache.cc(711)] Gpu Cache Creation failed: -2
+[6156:0813/231236.070:ERROR:disk_cache.cc(216)] Unable to create cache
+[6156:0813/231236.070:ERROR:gpu_disk_cache.cc(711)] Gpu Cache Creation failed: -2
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.
+[6156:0813/231439.954:ERROR:simple_index_file.cc(324)] Failed to write the temporary index file

@@ -1,0 +1,1959 @@
+function App() {
+  const [launchParams] = useState(() => readLaunchParamsFromLocation());
+
+  const [isLoginWindow] = useState(() => readIsLoginWindow());
+
+  const initialRoute = useMemo(() => {
+    if (launchParams.standalone && launchParams.view !== "overview") {
+      return {
+        section: launchParams.section,
+        view: launchParams.view,
+        entityId: launchParams.entityId ?? launchParams.documentId,
+        documentType: launchParams.documentType
+      };
+    }
+    if (window.location.hash) {
+      return readDashboardRouteFromHash(launchParams.section);
+    }
+    if (launchParams.newDocument) {
+      return {
+        section: "documents",
+        view: "new",
+        entityId: null,
+        documentType: launchParams.documentType
+      };
+    }
+    if (launchParams.documentId) {
+      return {
+        section: "documents",
+        view: launchParams.mode === "edit" ? "edit" : "view",
+        entityId: launchParams.documentId,
+        documentType: null
+      };
+    }
+    return {
+      section: launchParams.section,
+      view: "overview",
+      entityId: null,
+      documentType: null
+    };
+  }, [launchParams]);
+
+  const [runtime, setRuntime] = useState(defaultRuntime);
+
+  const [session, setSession] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [error, setError] = useState(null);
+
+  const [message, setMessage] = useState(null);
+
+  const [serverUrl, setServerUrl] = useState(defaultApiBaseUrl);
+
+  const [now, setNow] = useState(() => new Date());
+
+  const [route, setRoute] = useState(initialRoute);
+
+  const [search, setSearch] = useState("");
+
+  const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+
+  const [productStatusFilter, setProductStatusFilter] = useState("all");
+
+  const [productStockFilter, setProductStockFilter] = useState("all");
+
+  const [productSortKey, setProductSortKey] = useState("code");
+
+  const [productSortDir, setProductSortDir] = useState("asc");
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const [registryPages, setRegistryPages] = useState({});
+
+  const [loginEmail, setLoginEmail] = useState("admin@grossiste.local");
+
+  const [loginPassword, setLoginPassword] = useState("55");
+
+  const [dashboard, setDashboard] = useState(null);
+
+  const [accountingReport, setAccountingReport] = useState(null);
+
+  const [salesReport, setSalesReport] = useState(null);
+
+  const [purchaseReport, setPurchaseReport] = useState(null);
+
+  const [paymentReport, setPaymentReport] = useState(null);
+
+  const [balanceReport, setBalanceReport] = useState(null);
+
+  const [businessDocuments, setBusinessDocuments] = useState([]);
+
+  const [accountLedger, setAccountLedger] = useState([]);
+
+  const [paymentMethods, setPaymentMethods] = useState([]);
+
+  const [purchaseInvoices, setPurchaseInvoices] = useState([]);
+
+  const [salesInvoices, setSalesInvoices] = useState([]);
+
+  const [payments, setPayments] = useState([]);
+
+  const [roles, setRoles] = useState([]);
+
+  const [users, setUsers] = useState([]);
+
+  const [clients, setClients] = useState([]);
+
+  const [suppliers, setSuppliers] = useState([]);
+
+  const [categories, setCategories] = useState([]);
+
+  const [warehouses, setWarehouses] = useState([]);
+
+  const [products, setProducts] = useState([]);
+
+  const [stockLevels, setStockLevels] = useState([]);
+
+  const [stockMovements, setStockMovements] = useState([]);
+
+  const [companyProfile, setCompanyProfile] = useState(null);
+
+  const [fiscalSettings, setFiscalSettings] = useState(null);
+
+  const [clientForm, setClientForm] = useState(createEmptyClient);
+
+  const [clientTab, setClientTab] = useState("details");
+
+  const [showClientEditor, setShowClientEditor] = useState(false);
+
+  const [showClientDetails, setShowClientDetails] = useState(false);
+
+  const [clientWorkspaceId, setClientWorkspaceId] = useState(null);
+
+  const [productImportOpen, setProductImportOpen] = useState(false);
+
+  const [productImportRows, setProductImportRows] = useState([]);
+
+  const [productImportResult, setProductImportResult] = useState(null);
+
+  const [supplierForm, setSupplierForm] = useState(emptySupplier);
+
+  const [categoryForm, setCategoryForm] = useState(emptyCategory);
+
+  const [warehouseForm, setWarehouseForm] = useState(emptyWarehouse);
+
+  const [roleForm, setRoleForm] = useState(emptyRole);
+
+  const [userForm, setUserForm] = useState(emptyUser);
+
+  const [adjustmentForm, setAdjustmentForm] = useState(emptyAdjustment);
+
+  const [purchaseForm, setPurchaseForm] = useState(createPurchaseForm);
+
+  const [salesForm, setSalesForm] = useState(createSalesForm);
+
+  const [paymentForm, setPaymentForm] = useState(createPaymentForm);
+
+  const [documentForm, setDocumentForm] = useState(() => createDocumentForm());
+
+  const [selectedDocumentId, setSelectedDocumentId] = useState(null);
+
+  const [selectedDocumentLineIndex, setSelectedDocumentLineIndex] = useState(0);
+
+  const [showDocumentEditor, setShowDocumentEditor] = useState(Boolean(launchParams.documentId || launchParams.newDocument));
+
+  const [showDocumentHistory, setShowDocumentHistory] = useState(false);
+
+  const [showDocumentChain, setShowDocumentChain] = useState(false);
+
+  const [showDocumentLookup, setShowDocumentLookup] = useState(false);
+
+  const [documentValidationUserId, setDocumentValidationUserId] = useState("");
+
+  const [documentValidationPassword, setDocumentValidationPassword] = useState("");
+
+  const [documentValidationLoading, setDocumentValidationLoading] = useState(false);
+
+  const [documentEditAuthorized, setDocumentEditAuthorized] = useState(false);
+
+  const [documentAuthorizedByName, setDocumentAuthorizedByName] = useState(null);
+
+  const [documentAuthorizedUserId, setDocumentAuthorizedUserId] = useState(null);
+
+  const [documentAuthorizationToken, setDocumentAuthorizationToken] = useState(null);
+
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
+
+  const [printPreviewSource, setPrintPreviewSource] = useState(null);
+
+  const [pendingPurchasePreviewId, setPendingPurchasePreviewId] = useState(null);
+
+  const [pendingSalesPreviewId, setPendingSalesPreviewId] = useState(null);
+
+  const [deliveryNoteRegistry, setDeliveryNoteRegistry] = useState({
+    items: [],
+    totals: {
+      count: 0,
+      subtotal: 0,
+      taxAmount: 0,
+      totalAmount: 0
+    }
+  });
+
+  const [deliveryNoteFilterForm, setDeliveryNoteFilterForm] = useState(createDeliveryNoteRegistryFilters);
+
+  const previousDocumentIdRef = useRef(null);
+
+  const previousDocumentTypeRef = useRef(documentForm.type);
+
+  const [deliveryNoteFilters, setDeliveryNoteFilters] = useState(createDeliveryNoteRegistryFilters);
+
+  const [deliveryNoteSortField, setDeliveryNoteSortField] = useState("issueDate");
+
+  const [deliveryNoteSortDirection, setDeliveryNoteSortDirection] = useState("desc");
+
+  const [printPageIndex, setPrintPageIndex] = useState(0);
+
+  const [printCopies, setPrintCopies] = useState("1");
+
+  const [printOrientation, setPrintOrientation] = useState("portrait");
+
+  const [printZoom, setPrintZoom] = useState(1);
+
+  const [selectorModal, setSelectorModal] = useState(null);
+
+  const [selectorSearch, setSelectorSearch] = useState("");
+
+  const [floatingWindows, setFloatingWindows] = useState({
+    "document-editor": {
+      ...floatingWindowDefaults["document-editor"],
+      z: 70
+    },
+    "client-editor": {
+      ...floatingWindowDefaults["client-editor"],
+      z: 71
+    },
+    "client-details": {
+      ...floatingWindowDefaults["client-details"],
+      z: 72
+    },
+    "supplier-editor": {
+      ...floatingWindowDefaults["supplier-editor"],
+      z: 73
+    },
+    "product-editor": {
+      ...floatingWindowDefaults["product-editor"],
+      z: 74
+    }
+  });
+
+  const [purchaseSelectedLineIndex, setPurchaseSelectedLineIndex] = useState(0);
+
+  const [salesSelectedLineIndex, setSalesSelectedLineIndex] = useState(0);
+
+  const [purchaseSearchLineIndex, setPurchaseSearchLineIndex] = useState(null);
+
+  const [salesSearchLineIndex, setSalesSearchLineIndex] = useState(null);
+
+  const [productContextMenu, setProductContextMenu] = useState(null);
+
+  const [clientContextMenu, setClientContextMenu] = useState(null);
+
+  const [supplierContextMenu, setSupplierContextMenu] = useState(null);
+
+  const [documentContextMenu, setDocumentContextMenu] = useState(null);
+
+  const [purchaseContextMenu, setPurchaseContextMenu] = useState(null);
+
+  const [salesContextMenu, setSalesContextMenu] = useState(null);
+
+  const [paymentContextMenu, setPaymentContextMenu] = useState(null);
+
+  const [stockContextMenu, setStockContextMenu] = useState(null);
+
+  const [stockMovementContextMenu, setStockMovementContextMenu] = useState(null);
+
+  const [productHistoryProductId, setProductHistoryProductId] = useState(null);
+
+  const [productStockAction, setProductStockAction] = useState(null);
+
+  const [productFamilyProductId, setProductFamilyProductId] = useState(null);
+
+  const [productFamilyCategoryId, setProductFamilyCategoryId] = useState(null);
+
+  const [documentSearchLineIndex, setDocumentSearchLineIndex] = useState(null);
+
+  const [documentClientCode, setDocumentClientCode] = useState("");
+
+  const [companyProfileForm, setCompanyProfileForm] = useState(emptyCompanyProfile);
+
+  const [fiscalSettingsForm, setFiscalSettingsForm] = useState(emptyFiscalSettings);
+
+  const [editingClientId, setEditingClientId] = useState(null);
+
+  const [editingSupplierId, setEditingSupplierId] = useState(null);
+
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+
+  const [editingWarehouseId, setEditingWarehouseId] = useState(null);
+
+  const [editingRoleId, setEditingRoleId] = useState(null);
+
+  const [editingUserId, setEditingUserId] = useState(null);
+
+  const [editingProductId, setEditingProductId] = useState(null);
+
+  const [showSupplierEditor, setShowSupplierEditor] = useState(false);
+
+  const [showProductEditor, setShowProductEditor] = useState(false);
+
+  const documentCodeRefs = useRef([]);
+
+  const documentQuantityRefs = useRef([]);
+
+  const purchaseCodeRefs = useRef([]);
+
+  const purchaseQuantityRefs = useRef([]);
+
+  const salesCodeRefs = useRef([]);
+
+  const salesQuantityRefs = useRef([]);
+
+  const selectorSearchRef = useRef(null);
+
+  const launchDocumentHandledRef = useRef(false);
+
+  const dragStateRef = useRef(null);
+
+  const nextFloatingZRef = useRef(80);
+
+  const active = route.section;
+
+  const api = useMemo(() => createApi(runtime.apiBaseUrl, session?.token), [runtime.apiBaseUrl, session?.token]);
+
+  const productLookup = useMemo(() => {
+    const entries = [];
+    products.forEach(product => {
+      entries.push([product.code.toUpperCase(), product]);
+      if (product.barcode) {
+        entries.push([product.barcode.toUpperCase(), product]);
+      }
+    });
+    return new Map(entries);
+  }, [products]);
+
+  function clearWorkspace() {
+    setDashboard(null);
+    setAccountingReport(null);
+    setSalesReport(null);
+    setPurchaseReport(null);
+    setPaymentReport(null);
+    setBalanceReport(null);
+    setBusinessDocuments([]);
+    setAccountLedger([]);
+    setPaymentMethods([]);
+    setPurchaseInvoices([]);
+    setSalesInvoices([]);
+    setPayments([]);
+    setRoles([]);
+    setUsers([]);
+    setClients([]);
+    setSuppliers([]);
+    setCategories([]);
+    setWarehouses([]);
+    setProducts([]);
+    setStockLevels([]);
+    setStockMovements([]);
+    setCompanyProfile(null);
+    setFiscalSettings(null);
+    setCompanyProfileForm(emptyCompanyProfile);
+    setFiscalSettingsForm(emptyFiscalSettings);
+  }
+
+  function navigateRoute(nextRoute, options) {
+    const hash = buildDashboardHash(nextRoute);
+    setRoute(nextRoute);
+    if (window.location.hash !== hash) {
+      if (options?.replace) {
+        window.history.replaceState(null, "", hash);
+      } else {
+        window.history.pushState(null, "", hash);
+      }
+    }
+  }
+
+  function closeStandaloneOrNavigate(nextRoute) {
+    if (isStandaloneFeatureWindow) {
+      window.close();
+      return;
+    }
+    navigateRoute(nextRoute);
+  }
+
+  function getFloatingWindowStyle(id) {
+    const state = floatingWindows[id];
+    if (isStandaloneFeatureWindow) {
+      return {
+        transform: "translate(0px, 0px)",
+        zIndex: state.z
+      };
+    }
+    return {
+      transform: `translate(${state.x}px, ${state.y}px)`,
+      zIndex: state.z
+    };
+  }
+
+  function focusFloatingWindow(id) {
+    setFloatingWindows(current => ({
+      ...current,
+      [id]: {
+        ...current[id],
+        z: nextFloatingZRef.current++
+      }
+    }));
+  }
+
+  function beginFloatingWindowDrag(id, event) {
+    if (isStandaloneFeatureWindow || event.button !== 0) {
+      return;
+    }
+    const target = event.target;
+    if (target.closest("button, input, select, textarea, a")) {
+      return;
+    }
+    const current = floatingWindows[id];
+    dragStateRef.current = {
+      id,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: current.x,
+      originY: current.y
+    };
+    focusFloatingWindow(id);
+    event.preventDefault();
+  }
+
+  useEffect(() => {
+    if (!error) {
+      return;
+    }
+    if (session && !dashboard) {
+      return;
+    }
+    const timer = window.setTimeout(() => setError(null), 8e3);
+    return () => window.clearTimeout(timer);
+  }, [error, session, dashboard]);
+
+  useEffect(() => {
+    if (!message) {
+      return;
+    }
+    const timer = window.setTimeout(() => setMessage(null), 5e3);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  useEffect(() => {
+    function handlePointerMove(event) {
+      const dragState = dragStateRef.current;
+      if (!dragState) {
+        return;
+      }
+      setFloatingWindows(current => {
+        const nextX = Math.max(-24, dragState.originX + event.clientX - dragState.startX);
+        const nextY = Math.max(-24, dragState.originY + event.clientY - dragState.startY);
+        return {
+          ...current,
+          [dragState.id]: {
+            ...current[dragState.id],
+            x: nextX,
+            y: nextY
+          }
+        };
+      });
+    }
+    function handlePointerUp() {
+      dragStateRef.current = null;
+    }
+    window.addEventListener("mousemove", handlePointerMove);
+    window.addEventListener("mouseup", handlePointerUp);
+    return () => {
+      window.removeEventListener("mousemove", handlePointerMove);
+      window.removeEventListener("mouseup", handlePointerUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 6e4);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!productContextMenu && !clientContextMenu && !supplierContextMenu && !documentContextMenu && !purchaseContextMenu && !salesContextMenu && !paymentContextMenu && !stockContextMenu && !stockMovementContextMenu) {
+      return;
+    }
+    function closeContextMenu() {
+      setProductContextMenu(null);
+      setClientContextMenu(null);
+      setSupplierContextMenu(null);
+      setDocumentContextMenu(null);
+      setPurchaseContextMenu(null);
+      setSalesContextMenu(null);
+      setPaymentContextMenu(null);
+      setStockContextMenu(null);
+      setStockMovementContextMenu(null);
+    }
+    window.addEventListener("click", closeContextMenu);
+    window.addEventListener("scroll", closeContextMenu, true);
+    return () => {
+      window.removeEventListener("click", closeContextMenu);
+      window.removeEventListener("scroll", closeContextMenu, true);
+    };
+  }, [productContextMenu, clientContextMenu, supplierContextMenu, documentContextMenu, purchaseContextMenu, salesContextMenu, paymentContextMenu, stockContextMenu, stockMovementContextMenu]);
+
+  function buildDeliveryNoteRegistryQuery(filters) {
+    return {
+      search: filters.search || void 0,
+      dateFrom: filters.dateFrom || void 0,
+      dateTo: filters.dateTo || void 0,
+      settlementStatus: filters.settlementStatus || void 0
+    };
+  }
+
+  async function reload(baseUrl, authToken) {
+    const nextApi = createApi(baseUrl, authToken);
+    const [dashboardData, accountingReportData, salesReportData, purchaseReportData, paymentReportData, balanceReportData, businessDocumentsData, deliveryNoteRegistryData, accountLedgerData, paymentMethodData, purchaseInvoiceData, salesInvoiceData, paymentData, roleData, userData, clientData, supplierData, categoryData, warehouseData, productData, stockLevelData, stockMovementData, companyProfileData, fiscalSettingsData] = await Promise.all([nextApi.getDashboardSummary(), nextApi.getAccountingReport(), nextApi.getSalesReport(), nextApi.getPurchaseReport(), nextApi.getPaymentReport(), nextApi.getBalanceReport(), nextApi.getBusinessDocuments(), nextApi.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)), nextApi.getAccountLedger(), nextApi.getPaymentMethods(), nextApi.getPurchaseInvoices(), nextApi.getSalesInvoices(), nextApi.getPayments(), nextApi.getRoles(), nextApi.getUsers(), nextApi.getClients(), nextApi.getSuppliers(), nextApi.getCategories(), nextApi.getWarehouses(), nextApi.getProducts(), nextApi.getStockLevels(), nextApi.getStockMovements(), nextApi.getCompanyProfile(), nextApi.getFiscalSettings()]);
+    configureMoneyFormat(fiscalSettingsData.localeCode, fiscalSettingsData.currencyCode);
+    setDashboard(dashboardData);
+    setAccountingReport(accountingReportData);
+    setSalesReport(salesReportData);
+    setPurchaseReport(purchaseReportData);
+    setPaymentReport(paymentReportData);
+    setBalanceReport(balanceReportData);
+    setBusinessDocuments(businessDocumentsData);
+    setDeliveryNoteRegistry(deliveryNoteRegistryData);
+    setAccountLedger(accountLedgerData);
+    setPaymentMethods(paymentMethodData);
+    setPurchaseInvoices(purchaseInvoiceData);
+    setSalesInvoices(salesInvoiceData);
+    setPayments(paymentData);
+    setRoles(roleData);
+    setUsers(userData);
+    setClients(clientData);
+    setSuppliers(supplierData);
+    setCategories(categoryData);
+    setWarehouses(warehouseData);
+    setProducts(productData);
+    setStockLevels(stockLevelData);
+    setStockMovements(stockMovementData);
+    setCompanyProfile(companyProfileData);
+    setFiscalSettings(fiscalSettingsData);
+    setCompanyProfileForm({
+      companyName: companyProfileData.companyName,
+      tradeName: companyProfileData.tradeName ?? "",
+      addressLine1: companyProfileData.addressLine1 ?? "",
+      addressLine2: companyProfileData.addressLine2 ?? "",
+      city: companyProfileData.city ?? "",
+      region: companyProfileData.region ?? "",
+      postalCode: companyProfileData.postalCode ?? "",
+      country: companyProfileData.country,
+      phone: companyProfileData.phone ?? "",
+      email: companyProfileData.email ?? "",
+      website: companyProfileData.website ?? "",
+      taxRegistration: companyProfileData.taxRegistration ?? "",
+      registerNumber: companyProfileData.registerNumber ?? "",
+      defaultWarehouseId: companyProfileData.defaultWarehouseId ?? ""
+    });
+    setFiscalSettingsForm({
+      currencyCode: fiscalSettingsData.currencyCode,
+      localeCode: fiscalSettingsData.localeCode,
+      defaultVatRate: String(fiscalSettingsData.defaultVatRate),
+      reducedVatRate: String(fiscalSettingsData.reducedVatRate),
+      superReducedVatRate: String(fiscalSettingsData.superReducedVatRate),
+      fodecEnabled: fiscalSettingsData.fodecEnabled,
+      fodecRate: String(fiscalSettingsData.fodecRate),
+      stampDutyEnabled: fiscalSettingsData.stampDutyEnabled,
+      stampDutyAmount: String(fiscalSettingsData.stampDutyAmount),
+      quotationValidityDays: String(fiscalSettingsData.quotationValidityDays),
+      paymentTermsDays: String(fiscalSettingsData.paymentTermsDays),
+      invoicePrefix: fiscalSettingsData.invoicePrefix,
+      deliveryPrefix: fiscalSettingsData.deliveryPrefix,
+      supplierInvoicePrefix: fiscalSettingsData.supplierInvoicePrefix,
+      quotationPrefix: fiscalSettingsData.quotationPrefix,
+      purchaseOrderPrefix: fiscalSettingsData.purchaseOrderPrefix,
+      clientOrderPrefix: fiscalSettingsData.clientOrderPrefix
+    });
+  }
+
+  useEffect(() => {
+    async function bootstrap() {
+      try {
+        const desktopRuntime = window.desktopBridge ? await window.desktopBridge.getRuntime() : defaultRuntime;
+        setRuntime(desktopRuntime);
+        setServerUrl(desktopRuntime.apiBaseUrl);
+        const storedSession = readStoredSession();
+        if (!storedSession) {
+          if (isLoginWindow && window.desktopBridge) {
+            void window.desktopBridge.showLoginWindow();
+          }
+          return;
+        }
+        setAuthLoading(true);
+        const authApi = createApi(desktopRuntime.apiBaseUrl, storedSession.token);
+        const me = await authApi.getMe();
+        const nextSession = {
+          token: storedSession.token,
+          user: me.user
+        };
+        setSession(nextSession);
+        writeStoredSession(nextSession);
+        if (isLoginWindow && window.desktopBridge) {
+          await window.desktopBridge.openDashboard();
+          return;
+        }
+        await reload(desktopRuntime.apiBaseUrl, storedSession.token);
+      } catch (bootstrapError) {
+        writeStoredSession(null);
+        setSession(null);
+        clearWorkspace();
+        setError(bootstrapError instanceof Error ? bootstrapError.message : "Unknown error");
+      } finally {
+        setAuthLoading(false);
+        setLoading(false);
+      }
+    }
+    void bootstrap();
+  }, []);
+
+  useEffect(() => {
+    if (active === "purchases") {
+      setPurchaseForm(createPurchaseForm());
+    }
+    if (active === "sales") {
+      setSalesForm(createSalesForm());
+    }
+    if (active === "payments") {
+      setPaymentForm(createPaymentForm());
+    }
+    if (active === "documents") {
+      setDocumentForm(createDocumentForm("DELIVERY_NOTE"));
+      setDocumentClientCode("");
+      setSelectedDocumentId(null);
+      setSelectedDocumentLineIndex(0);
+      setShowDocumentEditor(false);
+      setPrintPageIndex(0);
+      setPrintCopies("1");
+      setPrintOrientation("portrait");
+      setPrintZoom(1);
+      setShowDocumentHistory(false);
+      setShowDocumentChain(false);
+      setShowDocumentLookup(false);
+      setShowPrintPreview(false);
+      setSelectorModal(null);
+    }
+    if (active !== "clients") {
+      setShowClientEditor(false);
+      setShowClientDetails(false);
+    }
+    if (active !== "suppliers") {
+      setShowSupplierEditor(false);
+    }
+    if (active !== "products") {
+      setShowProductEditor(false);
+    }
+  }, [active]);
+
+  useEffect(() => {
+    setShowClientEditor(active === "clients" && (route.view === "new" || route.view === "edit"));
+    setShowClientDetails(active === "clients" && route.view === "view");
+    setShowSupplierEditor(active === "suppliers" && (route.view === "new" || route.view === "edit" || route.view === "view"));
+    setShowProductEditor(active === "products" && (route.view === "new" || route.view === "edit" || route.view === "view"));
+    setShowDocumentEditor(active === "documents" && route.view !== "overview");
+  }, [active, route.view]);
+
+  useEffect(() => {
+    if (active !== "clients" || route.view !== "new" || !session || !showClientEditor) {
+      return;
+    }
+    void api.getNextClientCode().then(result => {
+      setClientForm(current => current.code ? current : {
+        ...createEmptyClient(),
+        code: normalizeClientCodeValue(result.code)
+      });
+    }).catch(() => void 0);
+  }, [active, api, route.view, session, showClientEditor]);
+
+  useEffect(() => {
+    if (active !== "clients") {
+      return;
+    }
+    if (route.view === "overview") {
+      setClientWorkspaceId(null);
+      setEditingClientId(null);
+      return;
+    }
+    if ((route.view === "edit" || route.view === "view") && route.entityId) {
+      const client = clients.find(item => item.id === route.entityId);
+      if (!client) {
+        return;
+      }
+      setClientWorkspaceId(client.id);
+      if (route.view === "edit") {
+        setEditingClientId(client.id);
+        setClientTab("details");
+        setClientForm(mapClientToForm(client));
+      }
+    }
+  }, [active, clients, route.entityId, route.view]);
+
+  useEffect(() => {
+    if (active !== "suppliers") {
+      return;
+    }
+    if (route.view === "overview") {
+      setEditingSupplierId(null);
+      return;
+    }
+    if ((route.view === "edit" || route.view === "view") && route.entityId) {
+      const supplier = suppliers.find(item => item.id === route.entityId);
+      if (!supplier) {
+        return;
+      }
+      setEditingSupplierId(supplier.id);
+      setSupplierForm(mapSupplierToForm(supplier));
+    }
+  }, [active, route.entityId, route.view, suppliers]);
+
+  useEffect(() => {
+    if (active !== "products") {
+      return;
+    }
+    if (route.view === "overview") {
+      setEditingProductId(null);
+      return;
+    }
+    if ((route.view === "edit" || route.view === "view") && route.entityId) {
+      const product = products.find(item => item.id === route.entityId);
+      if (!product) {
+        return;
+      }
+      setEditingProductId(product.id);
+    }
+  }, [active, products, route.entityId, route.view]);
+
+  useEffect(() => {
+    if (!session) {
+      return;
+    }
+    if (!documentValidationUserId) {
+      setDocumentValidationUserId(session.user.id);
+    }
+  }, [documentValidationUserId, session]);
+
+  useEffect(() => {
+    const previousDocumentId = previousDocumentIdRef.current;
+    const previousDocumentType = previousDocumentTypeRef.current;
+    const switchedExistingDocument = Boolean(previousDocumentId && selectedDocumentId && previousDocumentId !== selectedDocumentId);
+    const returnedToNewDocument = Boolean(previousDocumentId && !selectedDocumentId);
+    const typeChanged = previousDocumentType !== documentForm.type;
+    if (switchedExistingDocument || returnedToNewDocument || typeChanged) {
+      setDocumentValidationPassword("");
+      setDocumentEditAuthorized(false);
+      setDocumentAuthorizedUserId(null);
+      setDocumentAuthorizedByName(null);
+      setDocumentAuthorizationToken(null);
+    }
+    previousDocumentIdRef.current = selectedDocumentId;
+    previousDocumentTypeRef.current = documentForm.type;
+  }, [selectedDocumentId, documentForm.type]);
+
+  useEffect(() => {
+    if (active !== "purchases") {
+      return;
+    }
+    if (route.view === "new") {
+      startNewPurchaseEditorLocal();
+      return;
+    }
+    if ((route.view === "edit" || route.view === "view") && route.entityId) {
+      const invoice = purchaseInvoices.find(item => item.id === route.entityId);
+      if (!invoice) {
+        return;
+      }
+      loadPurchaseInvoiceIntoEditor(invoice);
+      if (launchParams.preview) {
+        void openPurchaseInvoiceInternalPdf(invoice.id);
+      }
+    }
+  }, [active, launchParams.preview, purchaseInvoices, route.entityId, route.view]);
+
+  useEffect(() => {
+    if (active !== "sales") {
+      return;
+    }
+    if (route.view === "new") {
+      startNewSalesEditorLocal();
+      return;
+    }
+    if ((route.view === "edit" || route.view === "view") && route.entityId) {
+      const invoice = salesInvoices.find(item => item.id === route.entityId);
+      if (!invoice) {
+        return;
+      }
+      loadSalesInvoiceIntoEditor(invoice);
+      if (launchParams.preview) {
+        openInternalPreview({
+          kind: "sales-invoice",
+          id: invoice.id
+        });
+      }
+    }
+  }, [active, launchParams.preview, route.entityId, route.view, salesInvoices]);
+
+  useEffect(() => {
+    if (!session) {
+      return;
+    }
+    void api.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)).then(result => {
+      setDeliveryNoteRegistry(result);
+    }).catch(() => void 0);
+  }, [api, deliveryNoteFilters, session]);
+
+  useEffect(() => {
+    if (!selectorModal) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      selectorSearchRef.current?.focus();
+      selectorSearchRef.current?.select();
+    });
+  }, [selectorModal]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setRoute(readDashboardRouteFromHash(launchParams.section));
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, [launchParams.section]);
+
+  useEffect(() => {
+    if (!session || active !== "documents" || !launchParams.newDocument || launchDocumentHandledRef.current) {
+      return;
+    }
+    launchDocumentHandledRef.current = true;
+    startNewDocumentEditorLocal(launchParams.documentType || "DELIVERY_NOTE");
+  }, [active, launchParams.documentType, launchParams.newDocument, session]);
+
+  useEffect(() => {
+    if (!session || active !== "documents" || !launchParams.documentId || launchDocumentHandledRef.current) {
+      return;
+    }
+    const existing = businessDocuments.find(item => item.id === launchParams.documentId);
+    if (existing) {
+      launchDocumentHandledRef.current = true;
+      loadDocumentIntoEditor(existing, launchParams.mode === "edit" ? "edit" : "view");
+      if (launchParams.preview) {
+        openInternalPreview({
+          kind: "business-document",
+          id: launchParams.documentId
+        });
+      }
+      return;
+    }
+    void api.getBusinessDocument(launchParams.documentId).then(document => {
+      launchDocumentHandledRef.current = true;
+      loadDocumentIntoEditor(document, launchParams.mode === "edit" ? "edit" : "view");
+      if (launchParams.preview) {
+        openInternalPreview({
+          kind: "business-document",
+          id: document.id
+        });
+      }
+    }).catch(() => void 0);
+  }, [active, api, businessDocuments, launchParams.documentId, launchParams.preview, session]);
+
+  useEffect(() => {
+    if (!session || active !== "documents") {
+      return;
+    }
+    if (route.view === "new") {
+      if (!selectedDocumentId) {
+        setDocumentForm(createDocumentForm(route.documentType ?? "DELIVERY_NOTE"));
+        setDocumentClientCode("");
+        setSelectedDocumentLineIndex(0);
+        setDocumentSearchLineIndex(null);
+        setShowDocumentHistory(false);
+        setShowDocumentChain(false);
+        setShowDocumentLookup(false);
+        setShowPrintPreview(false);
+      }
+      return;
+    }
+    if ((route.view === "edit" || route.view === "view") && route.entityId && selectedDocumentId !== route.entityId) {
+      const existing = businessDocuments.find(item => item.id === route.entityId);
+      if (existing) {
+        loadDocumentIntoEditor(existing, route.view);
+        return;
+      }
+      void api.getBusinessDocument(route.entityId).then(document => {
+        loadDocumentIntoEditor(document, route.view);
+      }).catch(() => void 0);
+    }
+  }, [active, api, businessDocuments, route.documentType, route.entityId, route.view, selectedDocumentId, session]);
+
+  async function mutate(work, nextMessage) {
+    if (!session) {
+      setError("Please sign in again.");
+      return;
+    }
+    try {
+      setError(null);
+      setMessage(null);
+      await work();
+      await reload(runtime.apiBaseUrl, session.token);
+      setMessage(nextMessage);
+    } catch (mutationError) {
+      setError(mutationError instanceof Error ? mutationError.message : "Unknown error");
+    }
+  }
+
+  function buildInvoiceItemsPayload(lines) {
+    return lines.filter(line => line.productId && Number(line.quantity || 0) > 0).map(line => ({
+      productId: line.productId,
+      quantity: Number(line.quantity),
+      unitPrice: Number(line.unitPrice),
+      discountAmount: Number(line.discountAmount),
+      taxRate: Number(line.taxRate)
+    }));
+  }
+
+  async function submitPurchaseInvoice(status) {
+    const created = await api.createPurchaseInvoice({
+      supplierId: purchaseForm.supplierId,
+      warehouseId: purchaseForm.warehouseId,
+      issueDate: purchaseForm.issueDate,
+      dueDate: purchaseForm.dueDate || null,
+      status,
+      notes: purchaseForm.notes || null,
+      items: buildInvoiceItemsPayload(purchaseForm.items)
+    });
+    setPendingPurchasePreviewId(created.id);
+    startNewPurchaseEditorLocal();
+  }
+
+  async function submitSalesInvoice(status) {
+    const created = await api.createSalesInvoice({
+      clientId: salesForm.clientId,
+      warehouseId: salesForm.warehouseId,
+      issueDate: salesForm.issueDate,
+      dueDate: salesForm.dueDate || null,
+      status,
+      deliveryStatus: salesForm.deliveryStatus,
+      notes: salesForm.notes || null,
+      items: buildInvoiceItemsPayload(salesForm.items)
+    });
+    setPendingSalesPreviewId(created.id);
+    startNewSalesEditorLocal();
+  }
+
+  async function saveServer() {
+    try {
+      setError(null);
+      setMessage(null);
+      if (window.desktopBridge) {
+        const result = await window.desktopBridge.pingServer(serverUrl);
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+        const nextRuntime = await window.desktopBridge.saveApiBaseUrl(serverUrl);
+        setRuntime(nextRuntime);
+        setServerUrl(nextRuntime.apiBaseUrl);
+        if (session) {
+          await reload(nextRuntime.apiBaseUrl, session.token);
+        }
+        setMessage("Server updated");
+        return;
+      }
+      const nextRuntime = {
+        ...runtime,
+        apiBaseUrl: serverUrl.trim().replace(/\/$/, "")
+      };
+      setRuntime(nextRuntime);
+      if (session) {
+        await reload(nextRuntime.apiBaseUrl, session.token);
+      }
+      setMessage("Server updated");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Unknown error");
+    }
+  }
+
+  async function handleLogin() {
+    try {
+      setAuthLoading(true);
+      setError(null);
+      setMessage(null);
+      const result = await createApi(runtime.apiBaseUrl).login({
+        email: loginEmail,
+        password: loginPassword
+      });
+      const nextSession = {
+        token: result.token,
+        user: result.user
+      };
+      writeStoredSession(nextSession);
+      setSession(nextSession);
+      if (isLoginWindow && window.desktopBridge) {
+        await window.desktopBridge.openDashboard();
+        return;
+      }
+      await reload(runtime.apiBaseUrl, nextSession.token);
+      setMessage(`Welcome back, ${result.user.fullName}.`);
+    } catch (loginError) {
+      writeStoredSession(null);
+      setSession(null);
+      clearWorkspace();
+      setError(loginError instanceof Error ? loginError.message : "Login failed");
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      setAuthLoading(true);
+      setError(null);
+      setMessage(null);
+      if (session) {
+        await api.logout();
+      }
+    } catch (logoutError) {
+      setError(logoutError instanceof Error ? logoutError.message : "Logout failed");
+    } finally {
+      writeStoredSession(null);
+      setSession(null);
+      clearWorkspace();
+      navigateRoute({
+        section: "dashboard",
+        view: "overview",
+        entityId: null,
+        documentType: null
+      }, {
+        replace: true
+      });
+      setAuthLoading(false);
+      setMessage("Session closed");
+    }
+  }
+
+  function updatePurchaseLine(index, field, value) {
+    setPurchaseForm({
+      ...purchaseForm,
+      items: purchaseForm.items.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
+    });
+  }
+
+  function updateSalesLine(index, field, value) {
+    setSalesForm({
+      ...salesForm,
+      items: salesForm.items.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
+    });
+  }
+
+  function focusPurchaseCode(index) {
+    setPurchaseSelectedLineIndex(index);
+    requestAnimationFrame(() => {
+      const target = purchaseCodeRefs.current[index];
+      target?.focus();
+      target?.select();
+    });
+  }
+
+  function focusPurchaseQuantity(index) {
+    setPurchaseSelectedLineIndex(index);
+    requestAnimationFrame(() => {
+      const target = purchaseQuantityRefs.current[index];
+      target?.focus();
+      target?.select();
+    });
+  }
+
+  function focusSalesCode(index) {
+    setSalesSelectedLineIndex(index);
+    requestAnimationFrame(() => {
+      const target = salesCodeRefs.current[index];
+      target?.focus();
+      target?.select();
+    });
+  }
+
+  function focusSalesQuantity(index) {
+    setSalesSelectedLineIndex(index);
+    requestAnimationFrame(() => {
+      const target = salesQuantityRefs.current[index];
+      target?.focus();
+      target?.select();
+    });
+  }
+
+  function defaultInvoicePrice(mode, product) {
+    return mode === "purchase" ? String(product.purchasePrice) : String(product.wholesalePrice);
+  }
+
+  function applyProductCodeToPurchaseLine(index) {
+    const code = purchaseForm.items[index]?.entryCode?.trim().toUpperCase();
+    if (!code) {
+      return;
+    }
+    const product = productLookup.get(code);
+    if (!product) {
+      setError(`Product code not found: ${code}`);
+      return;
+    }
+    const existingLineIndex = purchaseForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setPurchaseForm(current => ({
+        ...current,
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
+      }));
+      setPurchaseSearchLineIndex(null);
+      setPurchaseSelectedLineIndex(existingLineIndex);
+      setMessage("Produit deja present dans le document");
+      focusPurchaseQuantity(existingLineIndex);
+      return;
+    }
+    setError(null);
+    setPurchaseForm(current => ({
+      ...current,
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("purchase", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
+    }));
+    setPurchaseSearchLineIndex(null);
+    setPurchaseSelectedLineIndex(index);
+    focusPurchaseQuantity(index);
+  }
+
+  function applyProductSelectionToPurchaseLine(product, index) {
+    const existingLineIndex = purchaseForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setPurchaseForm(current => ({
+        ...current,
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
+      }));
+      setPurchaseSelectedLineIndex(existingLineIndex);
+      setPurchaseSearchLineIndex(null);
+      setSelectorModal(null);
+      setMessage("Produit deja present dans le document");
+      focusPurchaseQuantity(existingLineIndex);
+      return;
+    }
+    setPurchaseForm(current => ({
+      ...current,
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("purchase", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
+    }));
+    setPurchaseSelectedLineIndex(index);
+    setPurchaseSearchLineIndex(null);
+    setSelectorModal(null);
+    focusPurchaseQuantity(index);
+  }
+
+  function applyProductCodeToSalesLine(index) {
+    const code = salesForm.items[index]?.entryCode?.trim().toUpperCase();
+    if (!code) {
+      return;
+    }
+    const product = productLookup.get(code);
+    if (!product) {
+      setError(`Product code not found: ${code}`);
+      return;
+    }
+    const existingLineIndex = salesForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setSalesForm(current => ({
+        ...current,
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
+      }));
+      setSalesSearchLineIndex(null);
+      setSalesSelectedLineIndex(existingLineIndex);
+      setMessage("Produit deja present dans le document");
+      focusSalesQuantity(existingLineIndex);
+      return;
+    }
+    setError(null);
+    setSalesForm(current => ({
+      ...current,
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("sales", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
+    }));
+    setSalesSearchLineIndex(null);
+    setSalesSelectedLineIndex(index);
+    focusSalesQuantity(index);
+  }
+
+  function applyProductSelectionToSalesLine(product, index) {
+    const existingLineIndex = salesForm.items.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setSalesForm(current => ({
+        ...current,
+        items: current.items.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
+      }));
+      setSalesSelectedLineIndex(existingLineIndex);
+      setSalesSearchLineIndex(null);
+      setSelectorModal(null);
+      setMessage("Produit deja present dans le document");
+      focusSalesQuantity(existingLineIndex);
+      return;
+    }
+    setSalesForm(current => ({
+      ...current,
+      items: current.items.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultInvoicePrice("sales", product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
+    }));
+    setSalesSelectedLineIndex(index);
+    setSalesSearchLineIndex(null);
+    setSelectorModal(null);
+    focusSalesQuantity(index);
+  }
+
+  function commitPurchaseLine(index) {
+    const line = purchaseForm.items[index];
+    if (!line?.productId || !line.quantity || Number(line.quantity) <= 0) {
+      return;
+    }
+    setPurchaseForm(current => {
+      const isLastLine = index === current.items.length - 1;
+      if (isLastLine) {
+        return {
+          ...current,
+          items: [...current.items, {
+            ...emptyInvoiceLine
+          }]
+        };
+      }
+      return current;
+    });
+    const nextIndex = Math.min(index + 1, purchaseForm.items.length);
+    setPurchaseSelectedLineIndex(nextIndex);
+    focusPurchaseCode(nextIndex);
+  }
+
+  function commitSalesLine(index) {
+    const line = salesForm.items[index];
+    if (!line?.productId || !line.quantity || Number(line.quantity) <= 0) {
+      return;
+    }
+    setSalesForm(current => {
+      const isLastLine = index === current.items.length - 1;
+      if (isLastLine) {
+        return {
+          ...current,
+          items: [...current.items, {
+            ...emptyInvoiceLine
+          }]
+        };
+      }
+      return current;
+    });
+    const nextIndex = Math.min(index + 1, salesForm.items.length);
+    setSalesSelectedLineIndex(nextIndex);
+    focusSalesCode(nextIndex);
+  }
+
+  function updateDocumentLine(index, field, value) {
+    setDocumentForm(current => ({
+      ...current,
+      lines: current.lines.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
+    }));
+  }
+
+  function updateClientAddress(index, field, value) {
+    setClientForm(current => ({
+      ...current,
+      addresses: current.addresses.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
+    }));
+  }
+
+  function updateClientContact(index, field, value) {
+    setClientForm(current => ({
+      ...current,
+      contacts: current.contacts.map((item, itemIndex) => itemIndex === index ? {
+        ...item,
+        [field]: value
+      } : item)
+    }));
+  }
+
+  function parseCsvRows(raw) {
+    const [headerLine, ...dataLines] = raw.split(/\r?\n/).filter(line => line.trim().length > 0);
+    if (!headerLine) {
+      return [];
+    }
+    const headers = headerLine.split(",").map(item => item.trim().toLowerCase());
+    return dataLines.map(line => {
+      const values = line.split(",").map(item => item.trim());
+      const row = Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
+      const errors = [];
+      if (!row.code) errors.push("Code article requis");
+      if (!row.designation && !row.name) errors.push("Designation requise");
+      if (!row.category_code && !row.category_name) errors.push("Categorie requise");
+      return {
+        code: row.code ?? "",
+        barcode: row.barcode ?? "",
+        name: row.designation ?? row.name ?? "",
+        categoryCode: row.category_code ?? row.category ?? "DIVERS",
+        categoryName: row.category_name ?? row.category ?? "Divers",
+        purchasePrice: row.purchase_price ?? "0",
+        wholesalePrice: row.sale_price ?? row.wholesale_price ?? "0",
+        retailPrice: row.retail_price ?? "",
+        taxRate: row.tax_rate ?? "0",
+        reorderPoint: row.reorder_point ?? "0",
+        unitLabel: row.unit ?? "pcs",
+        packagingFormat: row.packaging ?? "",
+        errors
+      };
+    });
+  }
+
+  function focusDocumentCode(index) {
+    setSelectedDocumentLineIndex(index);
+    requestAnimationFrame(() => {
+      const target = documentCodeRefs.current[index];
+      target?.focus();
+      target?.select();
+    });
+  }
+
+  function focusDocumentQuantity(index) {
+    setSelectedDocumentLineIndex(index);
+    requestAnimationFrame(() => {
+      const target = documentQuantityRefs.current[index];
+      target?.focus();
+      target?.select();
+    });
+  }
+
+  function defaultDocumentPrice(type, product) {
+    if (["SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(type)) {
+      return String(product.purchasePrice);
+    }
+    return String(product.wholesalePrice);
+  }
+
+  function applyProductCodeToDocumentLine(index) {
+    const code = documentForm.lines[index]?.entryCode?.trim().toUpperCase();
+    if (!code) {
+      return;
+    }
+    const product = productLookup.get(code);
+    if (!product) {
+      setError(`Product code not found: ${code}`);
+      return;
+    }
+    const existingLineIndex = documentForm.lines.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setDocumentForm(current => ({
+        ...current,
+        lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
+      }));
+      setDocumentSearchLineIndex(null);
+      setSelectedDocumentLineIndex(existingLineIndex);
+      setMessage("Produit deja present dans le document");
+      focusDocumentQuantity(existingLineIndex);
+      return;
+    }
+    setError(null);
+    setDocumentForm(current => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultDocumentPrice(current.type, product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
+    }));
+    setDocumentSearchLineIndex(null);
+    setSelectedDocumentLineIndex(index);
+    focusDocumentQuantity(index);
+  }
+
+  function applyProductSelectionToDocumentLine(product, index) {
+    const existingLineIndex = documentForm.lines.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setDocumentForm(current => ({
+        ...current,
+        lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+          ...emptyInvoiceLine
+        } : line)
+      }));
+      setSelectedDocumentLineIndex(existingLineIndex);
+      setDocumentSearchLineIndex(null);
+      setSelectorModal(null);
+      setMessage("Produit deja present dans le document");
+      focusDocumentQuantity(existingLineIndex);
+      return;
+    }
+    setDocumentForm(current => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultDocumentPrice(current.type, product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate)
+      } : line)
+    }));
+    setSelectedDocumentLineIndex(index);
+    setDocumentSearchLineIndex(null);
+    setSelectorModal(null);
+    focusDocumentQuantity(index);
+  }
+
+  function applyClientCodeSelection(code) {
+    const normalizedCode = code.trim().toUpperCase();
+    setDocumentClientCode(normalizedCode);
+    if (!normalizedCode) {
+      setDocumentForm(current => ({
+        ...current,
+        clientId: ""
+      }));
+      return;
+    }
+    const matchedClient = clients.find(item => item.code.toUpperCase() === normalizedCode);
+    if (!matchedClient) {
+      setError(`Client code not found: ${normalizedCode}`);
+      return;
+    }
+    setError(null);
+    setDocumentForm(current => ({
+      ...current,
+      clientId: matchedClient.id
+    }));
+  }
+
+  function closeSelector() {
+    setSelectorModal(null);
+    setDocumentSearchLineIndex(null);
+    setPurchaseSearchLineIndex(null);
+    setSalesSearchLineIndex(null);
+  }
+
+  function openProductSelector(index) {
+    setSelectedDocumentLineIndex(index);
+    setDocumentSearchLineIndex(index);
+    setSelectorSearch(documentForm.lines[index]?.entryCode ?? "");
+    setSelectorModal("product");
+  }
+
+  function openPurchaseProductSelector(index) {
+    setPurchaseSelectedLineIndex(index);
+    setPurchaseSearchLineIndex(index);
+    setSelectorSearch(purchaseForm.items[index]?.entryCode ?? "");
+    setSelectorModal("purchase-product");
+  }
+
+  function openSalesProductSelector(index) {
+    setSalesSelectedLineIndex(index);
+    setSalesSearchLineIndex(index);
+    setSelectorSearch(salesForm.items[index]?.entryCode ?? "");
+    setSelectorModal("sales-product");
+  }
+
+  function applyPurchaseSupplierSelection(supplier) {
+    setPurchaseForm(current => ({
+      ...current,
+      supplierId: supplier.id
+    }));
+    closeSelector();
+  }
+
+  function applyPurchaseWarehouseSelection(warehouse) {
+    setPurchaseForm(current => ({
+      ...current,
+      warehouseId: warehouse.id
+    }));
+    closeSelector();
+  }
+
+  function applySalesClientSelection(client) {
+    setSalesForm(current => ({
+      ...current,
+      clientId: client.id
+    }));
+    closeSelector();
+  }
+
+  function applySalesWarehouseSelection(warehouse) {
+    setSalesForm(current => ({
+      ...current,
+      warehouseId: warehouse.id
+    }));
+    closeSelector();
+  }
+
+  function resolveSelectorWarehouseId() {
+    if (selectorModal?.startsWith("purchase-")) {
+      return purchaseForm.warehouseId;
+    }
+    if (selectorModal?.startsWith("sales-")) {
+      return salesForm.warehouseId;
+    }
+    return documentForm.warehouseId;
+  }
+
+  function selectorDialogTitle() {
+    switch (selectorModal) {
+      case "client":
+      case "sales-client":
+        return "Choisir client";
+      case "supplier":
+      case "purchase-supplier":
+        return "Choisir fournisseur";
+      case "warehouse":
+      case "purchase-warehouse":
+      case "sales-warehouse":
+        return "Choisir depot";
+      case "product":
+      case "purchase-product":
+      case "sales-product":
+        return "Choisir article";
+      default:
+        return "Selection";
+    }
+  }
+
+  function selectorColumnLabel() {
+    return selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product" ? "Barcode / Stock" : "Ville / Site";
+  }
+
+  function selectorPlaceholder() {
+    return selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product" ? "Code, designation ou barcode" : "Recherche rapide";
+  }
+
+  function submitSelectorFirstResult() {
+    if ((selectorModal === "product" || selectorModal === "purchase-product" || selectorModal === "sales-product") && selectorProducts[0]) {
+      if (selectorModal === "purchase-product") {
+        applyProductSelectionToPurchaseLine(selectorProducts[0], purchaseSearchLineIndex ?? purchaseSelectedLineIndex);
+        return;
+      }
+      if (selectorModal === "sales-product") {
+        applyProductSelectionToSalesLine(selectorProducts[0], salesSearchLineIndex ?? salesSelectedLineIndex);
+        return;
+      }
+      applyProductSelectionToDocumentLine(selectorProducts[0], documentSearchLineIndex ?? selectedDocumentLineIndex);
+      return;
+    }
+    if ((selectorModal === "client" || selectorModal === "sales-client") && selectorClients[0]) {
+      if (selectorModal === "sales-client") {
+        applySalesClientSelection(selectorClients[0]);
+        return;
+      }
+      setDocumentForm({
+        ...documentForm,
+        clientId: selectorClients[0].id
+      });
+      setDocumentClientCode(selectorClients[0].code);
+      closeSelector();
+      return;
+    }
+    if ((selectorModal === "supplier" || selectorModal === "purchase-supplier") && selectorSuppliers[0]) {
+      if (selectorModal === "purchase-supplier") {
+        applyPurchaseSupplierSelection(selectorSuppliers[0]);
+        return;
+      }
+      setDocumentForm({
+        ...documentForm,
+        supplierId: selectorSuppliers[0].id
+      });
+      closeSelector();
+      return;
+    }
+    if ((selectorModal === "warehouse" || selectorModal === "purchase-warehouse" || selectorModal === "sales-warehouse") && selectorWarehouses[0]) {
+      if (selectorModal === "purchase-warehouse") {
+        applyPurchaseWarehouseSelection(selectorWarehouses[0]);
+        return;
+      }
+      if (selectorModal === "sales-warehouse") {
+        applySalesWarehouseSelection(selectorWarehouses[0]);
+        return;
+      }
+      setDocumentForm({
+        ...documentForm,
+        warehouseId: selectorWarehouses[0].id
+      });
+      closeSelector();
+    }
+  }
+
+  async function openBusinessDocument(id, options) {
+    try {
+      if (window.desktopBridge && runtime.isDesktop && options?.separateWindow) {
+        await window.desktopBridge.openSectionWindow("documents", {
+          standalone: "1",
+          view: options.mode ?? "view",
+          entityId: id,
+          documentId: id,
+          preview: options.preview ? "1" : "0",
+          mode: options.mode ?? "view"
+        });
+        return;
+      }
+      setError(null);
+      const existing = businessDocuments.find(item => item.id === id);
+      const document = existing ?? (await api.getBusinessDocument(id));
+      loadDocumentIntoEditor(document, options?.mode === "edit" ? "edit" : "view");
+      if (options?.preview) {
+        openInternalPreview({
+          kind: "business-document",
+          id
+        });
+      }
+    } catch (openError) {
+      setError(openError instanceof Error ? openError.message : "Erreur ouverture document");
+    }
+  }
+
+  function openInternalPreview(source) {
+    setError(null);
+    setPrintPageIndex(0);
+    setPrintCopies("1");
+    setPrintOrientation("portrait");
+    setPrintZoom(1);
+    setPrintPreviewSource(source);
+    setShowPrintPreview(true);
+  }
+
+  function closeInternalPreview() {
+    setShowPrintPreview(false);
+    setPrintPreviewSource(null);
+  }
+
+  async function confirmDocumentValidation() {
+    if (!selectedDocumentId || !session) {
+      return;
+    }
+    const approver = users.find(item => item.id === documentValidationUserId) ?? null;
+    if (!approver) {
+      setError("Choisissez un utilisateur pour valider le document.");
+      return;
+    }
+    try {
+      setDocumentValidationLoading(true);
+      setError(null);
+      setMessage(null);
+      let approvalToken = documentAuthorizationToken;
+      let approvedUserId = documentAuthorizedUserId;
+      let approvedUserName = documentAuthorizedByName;
+      if (!(documentEditAuthorized && documentAuthorizationToken && documentAuthorizedUserId === approver.id)) {
+        if (!documentValidationPassword.trim()) {
+          setError("Mot de passe requis pour valider le document.");
+          return;
+        }
+        const authResult = await createApi(runtime.apiBaseUrl).login({
+          email: approver.email,
+          password: documentValidationPassword
+        });
+        approvalToken = authResult.token;
+        approvedUserId = authResult.user.id;
+        approvedUserName = authResult.user.fullName;
+        setDocumentEditAuthorized(true);
+        setDocumentAuthorizedUserId(authResult.user.id);
+        setDocumentAuthorizedByName(authResult.user.fullName);
+        setDocumentAuthorizationToken(authResult.token);
+      }
+      const approvalApi = createApi(runtime.apiBaseUrl, approvalToken ?? void 0);
+      await approvalApi.validateBusinessDocument(selectedDocumentId);
+      await reload(runtime.apiBaseUrl, session.token);
+      const updatedDocument = await api.getBusinessDocument(selectedDocumentId);
+      loadDocumentIntoEditor(updatedDocument, "view");
+      setDocumentValidationPassword("");
+      if (approvedUserId) {
+        setDocumentValidationUserId(approvedUserId);
+      }
+      setMessage(`Document valide par ${approvedUserName ?? approver.fullName}`);
+    } catch (validationError) {
+      setError(validationError instanceof Error ? validationError.message : "Validation securisee impossible");
+    } finally {
+      setDocumentValidationLoading(false);
+    }
+  }
+
+  async function confirmDocumentEditingAccess() {
+    const approver = users.find(item => item.id === documentValidationUserId) ?? null;
+    if (!approver) {
+      setError("Choisissez un utilisateur pour autoriser la saisie.");
+      return;
+    }
+    if (!documentValidationPassword.trim()) {
+      setError("Mot de passe requis pour autoriser la saisie.");
+      return;
+    }
+    try {
+      setDocumentValidationLoading(true);
+      setError(null);
+      const authResult = await createApi(runtime.apiBaseUrl).login({
+        email: approver.email,
+        password: documentValidationPassword
+      });
+      setDocumentValidationUserId(authResult.user.id);
+      setDocumentEditAuthorized(true);
+      setDocumentAuthorizedUserId(authResult.user.id);
+      setDocumentAuthorizedByName(authResult.user.fullName);
+      setDocumentAuthorizationToken(authResult.token);
+      setDocumentValidationPassword("");
+      setMessage(`Saisie autorisee par ${authResult.user.fullName}`);
+    } catch (authError) {
+      setDocumentEditAuthorized(false);
+      setDocumentAuthorizedUserId(null);
+      setDocumentAuthorizedByName(null);
+      setDocumentAuthorizationToken(null);
+      setError(authError instanceof Error ? authError.message : "Autorisation de saisie refusee");
+    } finally {
+      setDocumentValidationLoading(false);
+    }
+  }
+
+  function handleDocumentValidationUserChange(userId) {
+    setDocumentValidationUserId(userId);
+    if (documentAuthorizedUserId && userId !== documentAuthorizedUserId) {
+      setDocumentValidationPassword("");
+      setDocumentEditAuthorized(false);
+      setDocumentAuthorizedUserId(null);
+      setDocumentAuthorizedByName(null);
+      setDocumentAuthorizationToken(null);
+    }
+  }
+
+  useEffect(() => {
+    if (pendingPurchasePreviewId && purchaseInvoices.some(invoice => invoice.id === pendingPurchasePreviewId)) {
+      openInternalPreview({
+        kind: "purchase-invoice",
+        id: pendingPurchasePreviewId
+      });
+      setPendingPurchasePreviewId(null);
+    }
+  }, [pendingPurchasePreviewId, purchaseInvoices]);
+
+  useEffect(() => {
+    if (pendingSalesPreviewId && salesInvoices.some(invoice => invoice.id === pendingSalesPreviewId)) {
+      openInternalPreview({
+        kind: "sales-invoice",
+        id: pendingSalesPreviewId
+      });
+      setPendingSalesPreviewId(null);
+    }
+  }, [pendingSalesPreviewId, salesInvoices]);
+
+  function commitDocumentLine(index) {
+    const line = documentForm.lines[index];
+    if (!line?.productId) {
+      return;
+    }
+    if (!line.quantity || Number(line.quantity) <= 0) {
+      return;
+    }
+    setDocumentForm(current => {
+      const isLastLine = index === current.lines.length - 1;
+      if (isLastLine) {
+        return {
+          ...current,
+          lines: [...current.lines, {
+            ...emptyInvoiceLine
+          }]
+        };
+      }
+      return current;
+    });
+    const nextIndex = Math.min(index + 1, documentForm.lines.length);
+    setSelectedDocumentLineIndex(nextIndex);
+    focusDocumentCode(nextIndex);
+  }
+
+  function openNewClientEditor() {
+    if (window.desktopBridge && runtime.isDesktop) {
+      void window.desktopBridge.openSectionWindow("clients", {
+        standalone: "1",
+        view: "new"
+      });
+      return;
+    }
+    setEditingClientId(null);
+    setClientTab("details");
+    setClientForm(createEmptyClient());
+    navigateRoute({
+      section: "clients",
+      view: "new",
+      entityId: null,
+      documentType: null
+    });
+    void api.getNextClientCode().then(result => setClientForm(current => ({
+      ...current,
+      code: normalizeClientCodeValue(result.code)
+    }))).catch(() => void 0);
+  }
+
+  function openEditClientEditor(client) {
+    if (window.desktopBridge && runtime.isDesktop) {
+      void window.desktopBridge.openSectionWindow("clients", {
+        standalone: "1",
+        view: "edit",
+        entityId: client.id
+      });
+      return;
+    }
+    setEditingClientId(client.id);
+    setClientTab("details");
+    setClientForm(mapClientToForm(client));
+    navigateRoute({
+      section: "clients",
+      view: "edit",
+      entityId: client.id,
+      documentType: null
+    });
+  }
+
+  function closeClientEditor() {
+    setEditingClientId(null);
+    setClientTab("details");
+    setClientForm(createEmptyClient());
+    closeStandaloneOrNavigate({
+      section: "clients",
+      view: "overview",
+      entityId: null,
+      documentType: null
+    });
+  }
+
+  function openClientDetails(clientId) {
+    if (window.desktopBridge && runtime.isDesktop) {
+      void window.desktopBridge.openSectionWindow("clients", {
+        standalone: "1",
+        view: "view",
+        entityId: clientId
+      });
+      return;
+    }
+    setClientWorkspaceId(clientId);
+    navigateRoute({
+      section: "clients",
+      view: "view",
+      entityId: clientId,
+      documentType: null
+    });
+  }
+
+  function openSupplierEditor(supplier) {
+    if (window.desktopBridge && runtime.isDesktop) {
+      void window.desktopBridge.openSectionWindow("suppliers", {
+        standalone: "1",
+        view: supplier ? "edit" : "new",
+        ...(supplier ? {
+          entityId: supplier.id
+        } : {})
+      });
+      return;
+    }
+    if (supplier) {
+      setEditingSupplierId(supplier.id);
+      setSupplierForm(mapSupplierToForm(supplier));
+      navigateRoute({
+        section: "suppliers",
+        view: "edit",
+        entityId: supplier.id,
+        documentType: null
+      });
+    } else {
+      setEditingSupplierId(null);
+      setSupplierForm(emptySupplier);
+      navigateRoute({
+        section: "suppliers",
+        view: "new",
+        entityId: null,
+        documentType: null
+      });
+    }
+  }
+
+  function openSupplierDetails(supplier) {
+    if (window.desktopBridge && runtime.isDesktop) {
+      void window.desktopBridge.openSectionWindow("suppliers", {
+        standalone: "1",
+        view: "view",
+        entityId: supplier.id
+      });
+      return;
+    }
+    setEditingSupplierId(supplier.id);
+    setSupplierForm(mapSupplierToForm(supplier));
+    navigateRoute({
+      section: "suppliers",
+      view: "view",
+      entityId: supplier.id,
+      documentType: null
+    });
+  }
+
+  function closeSupplierEditor() {
+    setEditingSupplierId(null);
+    setSupplierForm(emptySupplier);
+    closeStandaloneOrNavigate({
+      section: "suppliers",
+      view: "overview",
+      entityId: null,
+      documentType: null
+    });
+  }

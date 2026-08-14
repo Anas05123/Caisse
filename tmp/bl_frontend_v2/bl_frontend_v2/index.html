@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bon de Livraison - BL-000254</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <svg aria-hidden="true" class="sprite" width="0" height="0">
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v5h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h12l2 2v14H5zM8 4v6h8V4M8 20v-6h8v6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 8h10v12H9zM5 4h10v4M5 4v12h4"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8M4 4v4h4M12 8v5l3 2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="m4 7 8-4 8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7M14 10v7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 9a7 7 0 0 1 11-2l3 5M18 15a7 7 0 0 1-11 2l-3-5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V10M10 20V4M15 20v-7M20 20V7"/></symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2 10h10l2-7H6M9 19a1 1 0 1 0 0 .1M17 19a1 1 0 1 0 0 .1"/></symbol>
+  </svg>
+
+  <main class="bl-window">
+    <header class="titlebar">
+      <div class="titlebar__left">
+        <span class="app-icon"><svg><use href="#i-truck"/></svg></span>
+        <div>
+          <div class="eyebrow">Bon de Livraison</div>
+          <h1>BL-000254</h1>
+        </div>
+        <span class="status">Brouillon</span>
+      </div>
+      <div class="window-actions" aria-hidden="true"><span>—</span><span>□</span><span>×</span></div>
+    </header>
+
+    <section class="actionbar">
+      <div class="actionbar__left">
+        <button class="btn"><svg><use href="#i-plus"/></svg>Nouveau</button>
+        <button class="btn"><svg><use href="#i-save"/></svg>Enregistrer</button>
+        <button class="btn btn--success"><svg><use href="#i-check"/></svg>Valider</button>
+        <button class="btn"><svg><use href="#i-print"/></svg>Imprimer <span class="chev">⌄</span></button>
+        <button class="btn btn--pdf">PDF</button>
+        <button class="btn"><svg><use href="#i-copy"/></svg>Copier</button>
+        <button class="btn"><svg><use href="#i-history"/></svg>Historique</button>
+      </div>
+      <button class="btn btn--close"><svg><use href="#i-x"/></svg>Fermer</button>
+    </section>
+
+    <section class="info-grid">
+      <article class="card client-card">
+        <h2><svg><use href="#i-user"/></svg>Informations client</h2>
+        <label class="field-label">Client <b>*</b></label>
+        <div class="input-actions">
+          <input value="EL AWDA EDITIONS" />
+          <button class="icon-btn" title="Rechercher"><svg><use href="#i-search"/></svg></button>
+          <button class="icon-btn" title="Nouveau client"><svg><use href="#i-plus"/></svg></button>
+        </div>
+        <label class="field-label">Adresse</label>
+        <select><option>Rue de l'environnement, 5000 Monastir</option></select>
+        <div class="client-meta">
+          <label><span>Téléphone</span><input value="73 463 375" /></label>
+          <label class="mf-label"><span>MF</span><input value="0012345A/M/000" /></label>
+        </div>
+        <div class="stats">
+          <div><span>Solde actuel</span><strong>2 850,000 DT</strong></div>
+          <div><span>Limite de crédit</span><strong>3 000,000 DT</strong></div>
+        </div>
+        <div class="credit-warning"><span>⚠</span><span>Après ce BL, dépassement de 490,000 DT</span><button>Détails</button></div>
+      </article>
+
+      <article class="card doc-card">
+        <h2><svg><use href="#i-doc"/></svg>Informations document</h2>
+        <div class="doc-number">
+          <label><span>Numéro BL</span><input value="008349" /></label>
+          <span class="slash">/</span>
+          <label><span>&nbsp;</span><input value="26" /></label>
+          <button class="icon-btn icon-btn--bottom" title="Rechercher"><svg><use href="#i-search"/></svg></button>
+        </div>
+        <div class="two-cols">
+          <label><span>Du <b>*</b></span><input value="18/07/2026" /></label>
+          <label><span>Unité de vente <b>*</b></span><input value="100 — STE EL AOUDA BEN AROUS" /></label>
+        </div>
+        <div class="two-cols">
+          <label><span>Opérateur de saisie <b>*</b></span><select><option>NADIA</option></select></label>
+          <label><span>Agent commercial</span><select><option>STE</option></select></label>
+        </div>
+        <div class="two-cols">
+          <label><span>N/Ref</span><input /></label>
+          <label><span>V/Ref</span><input /></label>
+        </div>
+      </article>
+
+      <article class="card delivery-card">
+        <h2><svg><use href="#i-truck"/></svg>Informations livraison</h2>
+        <div class="two-cols compact">
+          <label><span>Bon de pointage</span><div class="field-action"><input/><button class="icon-btn"><svg><use href="#i-search"/></svg></button></div></label>
+          <label><span>Commande N°</span><div class="field-action"><input/><button class="icon-btn"><svg><use href="#i-search"/></svg></button></div></label>
+          <label><span>Devis N°</span><div class="field-action"><input/><button class="icon-btn"><svg><use href="#i-search"/></svg></button></div></label>
+          <label><span>Dépôt <b>*</b></span><select><option>Dépôt Principal</option></select></label>
+          <label><span>Mode livraison</span><select><option>Transport société</option></select></label>
+          <label><span>Date livraison</span><input placeholder="--/--/----" /></label>
+          <label><span>Chauffeur</span><input value="Ahmed Ben Ali" /></label>
+          <label><span>Véhicule</span><input value="123 تونس 4567" /></label>
+        </div>
+      </article>
+
+      <article class="card options-card">
+        <h2>Options d'édition</h2>
+        <label><span>Nombre de copies</span><input type="number" value="1" /></label>
+        <div class="radio-row"><strong>Code</strong><label><input type="radio" checked name="code">Avec</label><label><input type="radio" name="code">Sans</label></div>
+        <div class="radio-row"><strong>Solde client</strong><label><input type="radio" checked name="solde">Édition</label><label><input type="radio" name="solde">Sans</label></div>
+        <div class="radio-row"><strong>Édition</strong><label><input type="radio" checked name="edition">Net</label><label><input type="radio" name="edition">Brut</label></div>
+        <div class="radio-row"><strong>Valeur</strong><label><input type="radio" checked name="valeur">Avec</label><label><input type="radio" name="valeur">Sans</label></div>
+      </article>
+    </section>
+
+    <nav class="tabs" aria-label="Sections du BL">
+      <button>Clients</button><button>Règlements</button><button>Références Pièces</button><button class="active">Finance</button><button>Capacités</button><button>Commande</button><button>Adresse de Livraison</button><button>Retenue</button>
+    </nav>
+
+    <section class="finance">
+      <div class="vat-panel">
+        <table>
+          <thead><tr><th>Taux</th><th>Assiette HT/VA</th></tr></thead>
+          <tbody><tr class="selected"><td>0</td><td>2 765,383</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td></tr><tr><td>&nbsp;</td><td>&nbsp;</td></tr></tbody>
+        </table>
+        <label class="calc">Calcul <select><option>HT</option></select></label>
+      </div>
+
+      <div class="finance-groups">
+        <div class="metric-group">
+          <label><span>Total Brut</span><input value="4 254,400" /></label>
+          <label><span>Total Remises</span><input value="1 489,131" /></label>
+          <label class="metric-important"><span>Total HT/VA</span><input value="2 765,383" /></label>
+          <label><span>Poids Total</span><input value="0,000" /></label>
+          <label><span>Total HT/VA Vend</span><input value="2 765,720" /></label>
+        </div>
+        <div class="metric-group">
+          <label><span>Total TVA</span><input value="0,000" /></label>
+          <label><span>Timbre</span><input value="0,000" /></label>
+          <label class="metric-important"><span>Total TTC</span><input value="2 765,383" /></label>
+          <label><span>Assiette Av / Impôt</span><input value="0,000" /></label>
+          <label><span>Avance / Impôt</span><input value="0,000" /></label>
+        </div>
+        <div class="metric-group internal-group">
+          <label><span>Net Achat</span><input value="2 352,973" /></label>
+          <label><span>Marge Bénéf.</span><input value="412,410" /></label>
+          <label><span>Marge Net</span><input class="positive" value="14,91 %" /></label>
+          <label><span>Commission</span><input value="0,000" /></label>
+          <label><span>Rem Exceptionnel</span><input value="0,000" /></label>
+          <label><span>Net à Payer</span><input value="0,000" /></label>
+        </div>
+      </div>
+
+      <aside class="transform-card">
+        <div class="transform-title"><span class="truck-chip"><svg><use href="#i-truck"/></svg></span><div><strong>Transformation</strong><small>BL en facture</small></div></div>
+        <label class="radio-label"><input type="radio" checked name="transform"> Générer un BL</label>
+        <label class="radio-label"><input type="radio" name="transform"> Générer une facture</label>
+        <div class="invoice-line"><span>Facture N°</span><input/><button class="icon-btn"><svg><use href="#i-print"/></svg></button></div>
+        <div class="remise-line"><span>Remise globale fourniture</span><input /></div>
+        <div class="remise-line"><span>Remise globale para</span><input /></div>
+      </aside>
+    </section>
+
+    <section class="lines">
+      <div class="lines-toolbar">
+        <div class="section-title"><svg><use href="#i-box"/></svg><strong>Lignes articles</strong></div>
+        <div class="searchbox"><input placeholder="Rechercher article (code, désignation, code-barres...)"/><button><svg><use href="#i-search"/></svg></button></div>
+        <button class="btn btn--primary"><svg><use href="#i-plus"/></svg>Ajouter (F3)</button>
+        <label class="check"><input type="checkbox" checked> Avec les instances</label>
+        <span class="stock-tag">En stock <strong>12</strong></span>
+        <div class="mini-tools">
+          <button title="Fiche article"><svg><use href="#i-doc"/></svg></button>
+          <button title="Article / client"><svg><use href="#i-user"/></svg></button>
+          <button title="Commande"><svg><use href="#i-cart"/></svg></button>
+          <button title="Statistiques"><svg><use href="#i-chart"/></svg></button>
+          <button title="Copier"><svg><use href="#i-copy"/></svg></button>
+          <button title="Actualiser"><svg><use href="#i-refresh"/></svg></button>
+        </div>
+      </div>
+
+      <div class="table-shell">
+        <table class="articles-table">
+          <colgroup>
+            <col class="c-num"><col class="c-code"><col class="c-barcode"><col class="c-name"><col class="c-depot"><col class="c-mini"><col class="c-mini"><col class="c-qty"><col class="c-stock"><col class="c-price"><col class="c-rem"><col class="c-total"><col class="c-action">
+          </colgroup>
+          <thead><tr><th>#</th><th>Code article</th><th>Code à barre</th><th>Désignation</th><th>Dépôt</th><th>Qté/Grp.</th><th>Grp.</th><th>Quantité</th><th>En stock</th><th>Prix U. HT</th><th>Rem.%</th><th>Total HT</th><th></th></tr></thead>
+          <tbody>
+            <tr class="entry-row"><td>+</td><td><input autofocus placeholder="Code / barcode" /></td><td>—</td><td class="muted">Saisir ou scanner un article</td><td>—</td><td>—</td><td>1</td><td><input class="cell-input" value="1" /></td><td>—</td><td>—</td><td>—</td><td>—</td><td></td></tr>
+            <tr><td>1</td><td>561053</td><td></td><td>COLLECTION PILOTE FIL RIADIET 9EME</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>11,950</td><td>35,00</td><td>11,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>2</td><td>561046</td><td></td><td>COLLECTION PILOTE FIL RIADIET 8EME</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>11,950</td><td>35,00</td><td>11,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>3</td><td>561039</td><td></td><td>COLLECTION PILOTE FIL RIADIET 7EME</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>11,950</td><td>35,00</td><td>11,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr class="selected"><td>4</td><td>841657</td><td>9789938841657</td><td>AFHAM WA OUWADHIEF 4EME ENGLISH</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>12,000</td><td>35,00</td><td>12,000</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>5</td><td>841541</td><td></td><td dir="rtl">افهم و قواعد عربية 5 أساسية</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>7,500</td><td>35,00</td><td>7,500</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>6</td><td>841190</td><td></td><td dir="rtl">سلسلة افهم و قواعد 5 فرنسية</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>10,950</td><td>35,00</td><td>10,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>7</td><td>968538</td><td>9789938968538</td><td>I UNDERSTAND AND I APPLY ANGLAIS 5IEME</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>10,950</td><td>35,00</td><td>10,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>8</td><td>841459</td><td>9789938841381</td><td>AFHAMOU W OUWATHIEF 5 EME MATH</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>9,950</td><td>35,00</td><td>9,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+            <tr><td>9</td><td>841701</td><td>9789938841701</td><td>AFHAM WA OUWADHIEF IKADH 5EME</td><td>100</td><td>1</td><td>1</td><td>1</td><td>1</td><td>9,950</td><td>35,00</td><td>9,950</td><td><button class="trash"><svg><use href="#i-trash"/></svg></button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="summary">
+      <span>Total lignes <strong>9</strong></span>
+      <span>Total quantité <strong>9</strong></span>
+      <span>Total HT <strong>95,200</strong></span>
+    </footer>
+  </main>
+</body>
+</html>

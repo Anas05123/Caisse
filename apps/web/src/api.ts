@@ -29,6 +29,20 @@ import type {
 
 export const defaultApiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000";
 
+export class ApiError extends Error {
+  status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function getApiErrorStatus(error: unknown): number | undefined {
+  return (error as { status?: number } | null)?.status;
+}
+
 function normalizeApiBase(baseUrl: string) {
   return baseUrl.replace(/\/$/, "");
 }
@@ -65,7 +79,7 @@ async function request<T>(
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(errorBody || `Requete echouee: ${response.status}`);
+    throw new ApiError(errorBody || `Requete echouee: ${response.status}`, response.status);
   }
 
   if (response.status === 204) {
@@ -89,7 +103,7 @@ async function requestBlob(
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(errorBody || `Requete echouee: ${response.status}`);
+    throw new ApiError(errorBody || `Requete echouee: ${response.status}`, response.status);
   }
 
   return response.blob();

@@ -1,10 +1,15 @@
 // @ts-nocheck
 
 import { useEffect, useMemo, useRef, useState, Fragment, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
-import { createApi, defaultApiBaseUrl } from "./api";
+import { createApi, defaultApiBaseUrl, getApiErrorStatus } from "./api";
+import { BonDeLivraisonWindow } from "./components/BonDeLivraisonWindow";
 
 const SESSION_KEY = "grossiste_session";
 const SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours: after this, login is required again
+
+// React StrictMode runs effects twice in dev. Dedupe the bootstrap so a mount
+// (and a Ctrl+R reload) fires the startup work exactly once instead of twice.
+let bootstrapInFlight: Promise<void> | null = null;
 
 interface StoredSessionPayload {
   session: SessionState;
@@ -261,6 +266,68 @@ const emptyInvoiceLine = {
   discountAmount: "0",
   taxRate: "0",
 };
+
+const defaultDeliveryExtras = {
+  agentCommercialId: "",
+  nRef: "",
+  vRef: "",
+  bonPointage: "",
+  commandeNo: "",
+  devisNo: "",
+  modeLivraison: "Transport societe",
+  dateLivraison: "",
+  chauffeur: "",
+  vehicule: "",
+  adresseLivraison: "",
+  copies: "1",
+  withCode: true,
+  withClientBalance: true,
+  editionNet: true,
+  withValue: true,
+  retenue: "0",
+  remiseFourniture: "0",
+  remisePara: "0",
+  factureNo: "",
+  generateTarget: "SALES_INVOICE",
+};
+
+function deliveryExtrasDiffer(extras) {
+  return Object.keys(defaultDeliveryExtras).some((key) => extras[key] !== defaultDeliveryExtras[key]);
+}
+
+function packDocumentNotes(comment, extras) {
+  const commentText = (comment ?? "").trim();
+  const hasExtras = extras && deliveryExtrasDiffer(extras);
+  if (!hasExtras && !commentText) {
+    return null;
+  }
+  if (!hasExtras) {
+    return commentText;
+  }
+  return JSON.stringify({ __bl: true, comment: commentText, extras });
+}
+
+function unpackDocumentNotes(notes) {
+  const result = { comment: "", extras: { ...defaultDeliveryExtras } };
+  if (!notes) {
+    return result;
+  }
+  const text = String(notes);
+  if (text.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && parsed.__bl) {
+        return {
+          comment: typeof parsed.comment === "string" ? parsed.comment : "",
+          extras: { ...defaultDeliveryExtras, ...(parsed.extras ?? {}) },
+        };
+      }
+    } catch {
+      // fall through to plain text
+    }
+  }
+  return { comment: text, extras: { ...defaultDeliveryExtras } };
+}
 function createPurchaseForm() {
   return {
     supplierId: "",
@@ -673,6 +740,18 @@ function Icon(props: { name: string }) {
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m15 18-6-6 6-6" /></svg>;
     case "chevron-right":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m9 6 6 6-6 6" /></svg>;
+    case "truck":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M3 6h11v9H3zM14 9h3l3 3v3h-6z" /><circle {...common} cx="7" cy="17" r="1.6" /><circle {...common} cx="16" cy="17" r="1.6" /></svg>;
+    case "plus":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M12 5v14M5 12h14" /></svg>;
+    case "check":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m5 12 4 4 10-10" /></svg>;
+    case "copy":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M9 9h10v10H9z" /><path {...common} d="M5 15H4V5h10v1" /></svg>;
+    case "user":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="12" cy="8" r="3.5" /><path {...common} d="M5 19a7 7 0 0 1 14 0" /></svg>;
+    case "refresh":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M20 12a8 8 0 1 1-2.34-5.66" /><path {...common} d="M20 4v4h-4" /></svg>;
     default:
       return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="12" cy="12" r="8" /></svg>;
   }
@@ -1026,6 +1105,7 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   const [authLoading, setAuthLoading] = useState(false);
+  const [bootstrapRetryKey, setBootstrapRetryKey] = useState(0);
 
   const [error, setError] = useState(null);
 
@@ -1146,6 +1226,38 @@ function App() {
   const [showDocumentEditor, setShowDocumentEditor] = useState(Boolean(launchParams.documentId || launchParams.newDocument));
 
   const [showDocumentHistory, setShowDocumentHistory] = useState(false);
+
+  const [documentTab, setDocumentTab] = useState("finance");
+
+  const [blSearch, setBlSearch] = useState("");
+  const [blWithInstances, setBlWithInstances] = useState(true);
+  const [entryRowState, setEntryRowState] = useState({ code: "", quantity: "1" });
+  const entryRowCodeRef = useRef(null);
+  const entryRowQtyRef = useRef(null);
+
+  const [deliveryExtras, setDeliveryExtras] = useState({
+    agentCommercialId: "",
+    nRef: "",
+    vRef: "",
+    bonPointage: "",
+    commandeNo: "",
+    devisNo: "",
+    modeLivraison: "Transport societe",
+    dateLivraison: "",
+    chauffeur: "",
+    vehicule: "",
+    adresseLivraison: "",
+    copies: "1",
+    withCode: true,
+    withClientBalance: true,
+    editionNet: true,
+    withValue: true,
+    retenue: "0",
+    remiseFourniture: "0",
+    remisePara: "0",
+    factureNo: "",
+    generateTarget: "SALES_INVOICE",
+  });
 
   const [showDocumentChain, setShowDocumentChain] = useState(false);
 
@@ -1325,6 +1437,8 @@ function App() {
     });
     return new Map(entries);
   }, [products]);
+
+  const productsById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
 
   function clearWorkspace() {
     setDashboard(null);
@@ -1575,30 +1689,59 @@ function App() {
 
   useEffect(() => {
     async function bootstrap() {
-      try {
-        const desktopRuntime = window.desktopBridge ? await window.desktopBridge.getRuntime() : defaultRuntime;
-        setRuntime(desktopRuntime);
-        setServerUrl(desktopRuntime.apiBaseUrl);
-        const storedSession = readStoredSession();
-        if (!storedSession) {
-          if (isLoginWindow && window.desktopBridge) {
-            void window.desktopBridge.showLoginWindow();
-          }
-          return;
+      const desktopRuntime = window.desktopBridge ? await window.desktopBridge.getRuntime() : defaultRuntime;
+      setRuntime(desktopRuntime);
+      setServerUrl(desktopRuntime.apiBaseUrl);
+
+      const storedSession = readStoredSession();
+
+      if (!storedSession) {
+        if (isLoginWindow && window.desktopBridge) {
+          void window.desktopBridge.showLoginWindow();
         }
+        setAuthLoading(false);
+        setLoading(false);
+        return;
+      }
+
+      try {
         setAuthLoading(true);
+
+        // The API can briefly hiccup right after a reload (connection reset, slow
+        // start). Retry a couple of times before giving up — a transient blip must
+        // never destroy the saved session.
         const authApi = createApi(desktopRuntime.apiBaseUrl, storedSession.token);
-        const me = await authApi.getMe();
+        let me: Awaited<ReturnType<typeof authApi.getMe>> | null = null;
+
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            me = await authApi.getMe();
+            break;
+          } catch (getMeError) {
+            if (getApiErrorStatus(getMeError) === 401) {
+              throw getMeError; // token genuinely rejected — real logout
+            }
+
+            if (attempt === 2) {
+              throw getMeError;
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+          }
+        }
+
         const nextSession = {
           token: storedSession.token,
-          user: me.user
+          user: (me as NonNullable<typeof me>).user
         };
         setSession(nextSession);
         writeStoredSession(nextSession);
+
         if (isLoginWindow && window.desktopBridge) {
           await window.desktopBridge.openDashboard();
           return;
         }
+
         if (isStandaloneFeatureWindow && active === "products") {
           const standaloneKeys = launchParams.view === "new" ? STANDALONE_PRODUCT_NEW_KEYS : STANDALONE_PRODUCT_EDIT_KEYS;
           await refetchDatasets(desktopRuntime.apiBaseUrl, storedSession.token, standaloneKeys);
@@ -1610,17 +1753,33 @@ function App() {
           await reload(desktopRuntime.apiBaseUrl, storedSession.token);
         }
       } catch (bootstrapError) {
-        writeStoredSession(null);
-        setSession(null);
-        clearWorkspace();
+        if (getApiErrorStatus(bootstrapError) === 401) {
+          // The token is rejected by the server — sign out for real.
+          writeStoredSession(null);
+          setSession(null);
+          clearWorkspace();
+        } else {
+          // Transient failure (network hiccup, slow API): keep the saved session
+          // so a refresh or the retry button recovers instead of kicking the user
+          // back to the login page.
+          setSession(storedSession);
+        }
+
         setError(bootstrapError instanceof Error ? bootstrapError.message : "Unknown error");
       } finally {
         setAuthLoading(false);
         setLoading(false);
       }
     }
-    void bootstrap();
-  }, []);
+
+    if (bootstrapInFlight) {
+      return;
+    }
+
+    bootstrapInFlight = bootstrap().finally(() => {
+      bootstrapInFlight = null;
+    });
+  }, [bootstrapRetryKey]);
 
   useEffect(() => {
     if (active === "purchases") {
@@ -2145,6 +2304,14 @@ function App() {
       writeStoredSession(null);
       setSession(null);
       clearWorkspace();
+
+      if (window.desktopBridge && !isLoginWindow) {
+        // Desktop: close this window and let the main process open the separate
+        // login window (two independent windows, like at app startup).
+        await window.desktopBridge.logout();
+        return;
+      }
+
       navigateRoute({
         section: "dashboard",
         view: "overview",
@@ -2473,21 +2640,98 @@ function App() {
 
   function focusDocumentCode(index) {
     setSelectedDocumentLineIndex(index);
-    requestAnimationFrame(() => {
+    setTimeout(() => {
       const target = documentCodeRefs.current[index];
-      target?.focus();
-      target?.select();
-    });
+      if (target) {
+        target.focus();
+        target.select();
+      }
+    }, 50);
   }
 
   function focusDocumentQuantity(index) {
     setSelectedDocumentLineIndex(index);
-    requestAnimationFrame(() => {
+    setTimeout(() => {
       const target = documentQuantityRefs.current[index];
-      target?.focus();
-      target?.select();
+      if (target) {
+        target.focus();
+        target.select();
+      }
+    }, 50);
+  }
+
+  function focusEntryRowCode() {
+    requestAnimationFrame(() => {
+      entryRowCodeRef.current?.focus();
+      entryRowCodeRef.current?.select();
     });
   }
+
+  function processDirectArticleEntry(codeRaw, qtyRaw) {
+    const code = codeRaw.trim().toUpperCase();
+    if (!code) {
+      return false;
+    }
+    const product = productLookup.get(code);
+    if (!product) {
+      setSelectorSearch(codeRaw.trim());
+      openProductSelector(documentForm.lines.length);
+      return false;
+    }
+    const qtyToAdd = Math.max(Number(qtyRaw) || 1, 1);
+    const validLines = documentForm.lines.filter((line) => line.productId);
+    const existingLineIndex = validLines.findIndex((line) => line.productId === product.id);
+
+    if (existingLineIndex >= 0) {
+      setDocumentForm((current) => ({
+        ...current,
+        lines: current.lines.map((line, idx) =>
+          idx === existingLineIndex
+            ? { ...line, quantity: String(Number(line.quantity || 0) + qtyToAdd) }
+            : line
+        ),
+      }));
+      setSelectedDocumentLineIndex(existingLineIndex);
+      setMessage(`Quantite mise a jour: ${product.code} (+${qtyToAdd})`);
+    } else {
+      const newLine = {
+        entryCode: product.code,
+        productId: product.id,
+        quantity: String(qtyToAdd),
+        unitPrice: defaultDocumentPrice(documentForm.type, product),
+        discountAmount: "0",
+        taxRate: String(product.taxRate),
+      };
+      setDocumentForm((current) => ({
+        ...current,
+        lines: [...current.lines.filter((line) => line.productId), newLine],
+      }));
+      setSelectedDocumentLineIndex(validLines.length);
+      setMessage(`Article ajoute: ${product.code}`);
+    }
+
+    setEntryRowState({ code: "", quantity: "1" });
+    setError(null);
+    focusEntryRowCode();
+    return true;
+  }
+
+  useEffect(() => {
+    if (showDocumentEditor) {
+      focusEntryRowCode();
+    }
+  }, [showDocumentEditor, documentForm.clientId]);
+
+  useEffect(() => {
+    function handleGlobalShortcuts(event) {
+      if (event.key === "F3") {
+        event.preventDefault();
+        openProductSelector(documentForm.lines.length);
+      }
+    }
+    window.addEventListener("keydown", handleGlobalShortcuts);
+    return () => window.removeEventListener("keydown", handleGlobalShortcuts);
+  }, [documentForm.lines.length]);
 
   function defaultDocumentPrice(type, product) {
     if (["SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(type)) {
@@ -3491,7 +3735,11 @@ function App() {
     setShowDocumentChain(false);
     setShowDocumentLookup(false);
     setShowPrintPreview(false);
+    setDeliveryExtras({ ...defaultDeliveryExtras });
+    setDocumentTab("finance");
+    setBlSearch("");
     setSearch("");
+    setDocumentTab("finance");
     focusDocumentCode(0);
   }
 
@@ -3520,7 +3768,165 @@ function App() {
     setSelectedDocumentLineIndex(0);
     setDocumentForm(createDocumentForm("DELIVERY_NOTE"));
     setDocumentClientCode("");
+    setDeliveryExtras({ ...defaultDeliveryExtras });
+    setDocumentTab("finance");
+    setBlSearch("");
     closeStandaloneOrNavigate({ section: "documents", view: "overview", entityId: null, documentType: null });
+  }
+
+  function saveDocumentDraftWithExtras() {
+    return saveCurrentDocumentDraft(packDocumentNotes(documentForm.notes, deliveryExtras));
+  }
+
+  async function duplicateCurrentDocument() {
+    const source = selectedDocument;
+    if (!source) {
+      return;
+    }
+    const created = await api.createBusinessDocument({
+      type: "DELIVERY_NOTE",
+      issueDate: currentDateValue(),
+      dueDate: null,
+      clientId: source.clientId,
+      supplierId: source.supplierId,
+      warehouseId: source.warehouseId,
+      notes: source.notes,
+      lines: source.lines.map((line) => ({
+        productId: line.productId,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        discountAmount: line.discountAmount,
+        taxRate: line.taxRate,
+      })),
+    });
+    const unpacked = unpackDocumentNotes(source.notes);
+    setDeliveryExtras({ ...unpacked.extras });
+    setDocumentForm({
+      type: "DELIVERY_NOTE",
+      issueDate: currentDateValue(),
+      dueDate: "",
+      clientId: source.clientId ?? "",
+      supplierId: source.supplierId ?? "",
+      warehouseId: source.warehouseId ?? "",
+      notes: unpacked.comment,
+      lines: created.lines.map((line) => ({
+        entryCode: line.productCode,
+        productId: line.productId,
+        quantity: String(line.quantity),
+        unitPrice: String(line.unitPrice),
+        discountAmount: String(line.discountAmount),
+        taxRate: String(line.taxRate),
+      })),
+    });
+    setSelectedDocumentId(created.id);
+    setSelectedDocumentLineIndex(0);
+    setDocumentClientCode(source.clientId ? clients.find((item) => item.id === source.clientId)?.code ?? "" : "");
+    setDocumentTab("finance");
+    navigateRoute({ section: "documents", view: "edit", entityId: created.id, documentType: "DELIVERY_NOTE" });
+    setMessage("Document duplique");
+  }
+
+  function setProductOnDocumentLine(index, product) {
+    const existingLineIndex = documentForm.lines.findIndex((line, lineIndex) => lineIndex !== index && line.productId === product.id);
+    if (existingLineIndex >= 0) {
+      setDocumentForm((current) => ({
+        ...current,
+        lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...emptyInvoiceLine } : line),
+      }));
+      setSelectedDocumentLineIndex(existingLineIndex);
+      setMessage("Produit deja present dans le document");
+      focusDocumentQuantity(existingLineIndex);
+      return false;
+    }
+    setDocumentForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => lineIndex === index ? {
+        ...line,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultDocumentPrice(current.type, product),
+        discountAmount: line.discountAmount || "0",
+        taxRate: String(product.taxRate),
+      } : line),
+    }));
+    return true;
+  }
+
+  function addProductFromBlSearch() {
+    const term = blSearch.trim().toLowerCase();
+    if (!term) {
+      return;
+    }
+    const product = products.find((item) => (
+      item.code.toLowerCase() === term
+      || (item.barcode && item.barcode.toLowerCase() === term)
+      || item.name.toLowerCase().includes(term)
+    ));
+    if (!product) {
+      setSelectorSearch(blSearch);
+      openProductSelector(Math.max(documentForm.lines.length - 1, 0));
+      return;
+    }
+    const lastIndex = documentForm.lines.length - 1;
+    const lastLine = documentForm.lines[lastIndex];
+    if (lastLine && !lastLine.productId) {
+      setProductOnDocumentLine(lastIndex, product);
+      setBlSearch("");
+      focusDocumentQuantity(lastIndex);
+      return;
+    }
+    const newIndex = documentForm.lines.length;
+    setDocumentForm((current) => ({
+      ...current,
+      lines: [...current.lines, {
+        ...emptyInvoiceLine,
+        entryCode: product.code,
+        productId: product.id,
+        unitPrice: defaultDocumentPrice(current.type, product),
+        taxRate: String(product.taxRate),
+      }],
+    }));
+    setSelectedDocumentLineIndex(newIndex);
+    setBlSearch("");
+    requestAnimationFrame(() => focusDocumentQuantity(newIndex));
+  }
+
+  function removeSelectedDocumentLine() {
+    if (documentForm.lines.length <= 1) {
+      return;
+    }
+    const index = Math.min(selectedDocumentLineIndex, documentForm.lines.length - 1);
+    setDocumentForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_, lineIndex) => lineIndex !== index),
+    }));
+    setSelectedDocumentLineIndex(Math.max(0, index - 1));
+  }
+
+  function handleBlKeyDown(event) {
+    if (event.key === "F3") {
+      event.preventDefault();
+      const index = Math.max(documentForm.lines.length - 1, 0);
+      openProductSelector(index);
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      void mutate(saveDocumentDraftWithExtras, selectedDocumentId ? "BL enregistre" : "Brouillon BL enregistre", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]);
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      if (selectedDocument) {
+        openInternalPreview({ kind: "business-document", id: selectedDocument.id });
+      }
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d" && !event.shiftKey) {
+      event.preventDefault();
+      removeSelectedDocumentLine();
+      return;
+    }
   }
 
   function openSection(key: Section) {
@@ -3540,6 +3946,10 @@ function App() {
     setShowDocumentChain(false);
     setShowDocumentLookup(false);
     setShowPrintPreview(false);
+    const unpackedNotes = unpackDocumentNotes(document.notes);
+    setDeliveryExtras({ ...unpackedNotes.extras });
+    setDocumentTab("finance");
+    setBlSearch("");
     setDocumentForm({
       type: document.type,
       issueDate: document.issueDate.slice(0, 10),
@@ -3547,7 +3957,7 @@ function App() {
       clientId: document.clientId ?? "",
       supplierId: document.supplierId ?? "",
       warehouseId: document.warehouseId ?? "",
-      notes: document.notes ?? "",
+      notes: unpackedNotes.comment,
       lines: document.lines.map((line) => ({
         entryCode: line.productCode,
         productId: line.productId,
@@ -3567,7 +3977,7 @@ function App() {
     });
   }
 
-  async function saveCurrentDocumentDraft() {
+  async function saveCurrentDocumentDraft(notesOverride) {
     const payload = {
       type: documentForm.type,
       issueDate: documentForm.issueDate,
@@ -3575,7 +3985,7 @@ function App() {
       clientId: documentForm.clientId || null,
       supplierId: documentForm.supplierId || null,
       warehouseId: documentForm.warehouseId || null,
-      notes: documentForm.notes || null,
+      notes: notesOverride !== undefined ? notesOverride : (documentForm.notes || null),
       lines: documentForm.lines
         .filter((line) => line.productId)
         .map((line) => ({
@@ -3914,7 +4324,7 @@ function App() {
   const documentMarginRate = documentSubtotal > 0 ? (documentMarginAmount / documentSubtotal) * 100 : 0;
   const documentDiscountRate = documentGrossAmount > 0 ? (documentDiscountAmount / documentGrossAmount) * 100 : 0;
   const documentAverageTaxRate = documentSubtotal > 0 ? (documentTaxAmount / documentSubtotal) * 100 : 0;
-  const documentTotalQuantity = documentForm.lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+  const documentTotalQuantity = documentForm.lines.reduce((sum, line) => sum + (line.productId ? Number(line.quantity || 0) : 0), 0);
   const documentDistinctProducts = documentLinesWithProducts.length;
   const documentShortageCount = documentLineDiagnostics.filter((line) => line.stockShortage).length;
   const documentRequiresAuthorization = documentForm.type === "DELIVERY_NOTE";
@@ -4276,6 +4686,18 @@ function App() {
   }));
   const activePrintPage = printPreviewPages[Math.min(printPageIndex, printPreviewPages.length - 1)] ?? printPreviewPages[0];
   const currentAgentName = selectedDocument?.createdByName ?? session?.user.fullName ?? "-";
+  const canSeeCostAndMargin = /admin|propri|gerant|direct|comptab|direction/i.test(session?.user.roleName ?? "");
+  const projectedClientBalance = currentDocumentClient ? currentDocumentClient.currentBalance + documentNetAmount : 0;
+  const clientOvershootAfterBl = currentDocumentClient && currentDocumentClient.creditLimit > 0
+    ? Math.max(projectedClientBalance - currentDocumentClient.creditLimit, 0)
+    : 0;
+  const selectedAgentCommercial = deliveryExtras.agentCommercialId
+    ? users.find((item) => item.id === deliveryExtras.agentCommercialId) ?? null
+    : null;
+  const clientPayments = currentDocumentClient ? payments.filter((payment) => payment.clientId === currentDocumentClient.id) : [];
+  const linkedOrderDocument = selectedDocument?.incomingLinks.find((link) => link.sourceType === "CLIENT_ORDER") ?? null;
+  const linkedQuotationDocument = selectedDocument?.incomingLinks.find((link) => link.sourceType === "QUOTATION") ?? null;
+  const linkedInvoiceDocument = selectedDocument?.outgoingLinks.find((link) => link.targetType === "SALES_INVOICE") ?? null;
 
   function escapePrintHtml(value: string) {
     return value
@@ -4556,9 +4978,14 @@ function App() {
             <div className="boot-error">
               <p className="boot-error-title">Connexion impossible</p>
               <p className="boot-error-message">{error}</p>
-              <button className="button secondary boot-logout" type="button" onClick={() => void handleLogout()}>
-                Fermer la session
-              </button>
+              <div className="boot-error-actions">
+                <button className="button boot-retry" type="button" onClick={() => setBootstrapRetryKey((key) => key + 1)}>
+                  Réessayer
+                </button>
+                <button className="button secondary boot-logout" type="button" onClick={() => void handleLogout()}>
+                  Fermer la session
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -6402,7 +6829,7 @@ function App() {
 
               {active === "documents" ? (
                 <>
-                  {!isStandaloneDocumentWindow ? (
+                  {!hideDocumentRegistry ? (
                     <section className="panel delivery-note-registry-panel">
                       <div className="registry-toolbar">
                         <div>
@@ -6527,929 +6954,76 @@ function App() {
                   ) : null}
 
                   {showDocumentEditor ? (
-                    isStandaloneDocumentWindow ? (
-                      <>
-                        <section className="document-workspace standalone-document-workspace">
-                          <article className="panel form-panel">
-                            <div className="document-toolbar">
-                              <button className="toolbar-icon" type="button" title="Nouveau document" onClick={() => openNewDocumentEditor("DELIVERY_NOTE")}><Icon name="new" /></button>
-                              <button className="toolbar-icon" type="button" title="Enregistrer" disabled={documentEntryLocked} onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Delivery note updated" : "Delivery note draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" /></button>
-                              <button
-                                className="toolbar-icon"
-                                type="button"
-                                title="Supprimer"
-                                disabled={!selectedDocumentId || documentLocked}
-                                onClick={() => selectedDocumentId && selectedDocument?.status === "DRAFT"
-                                  ? void mutate(async () => {
-                                    await api.deleteBusinessDocument(selectedDocumentId);
-                                    closeDocumentEditor();
-                                  }, "Draft document deleted", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])
-                                  : undefined}
-                              >
-                                <Icon name="delete" />
-                              </button>
-                              <button className="toolbar-icon" type="button" title="Apercu impression" disabled={!selectedDocument} onClick={() => selectedDocument ? openInternalPreview({ kind: "business-document", id: selectedDocument.id }) : undefined}><Icon name="print" /></button>
-                              <button className="toolbar-icon" type="button" title="Recherche document" onClick={() => setShowDocumentLookup(true)}><Icon name="search" /></button>
-                              <div className="toolbar-search">
-                                <input
-                                  value={search}
-                                  onChange={(event) => setSearch(event.target.value)}
-                                  onKeyDown={(event) => {
-                                    if (event.key === "Enter" && filteredBusinessDocuments[0]) {
-                                      event.preventDefault();
-                                      loadDocumentIntoEditor(filteredBusinessDocuments[0]);
-                                    }
-                                  }}
-                                  placeholder="Recherche document"
-                                />
-                              </div>
-                              <button className="toolbar-icon" type="button" title="Document precedent" onClick={() => previousDocument ? loadDocumentIntoEditor(previousDocument) : undefined}><Icon name="prev" /></button>
-                              <button className="toolbar-icon" type="button" title="Document suivant" onClick={() => nextDocument ? loadDocumentIntoEditor(nextDocument) : undefined}><Icon name="next" /></button>
-                              <button className="toolbar-icon" type="button" title="Voir chaine documentaire" disabled={!selectedDocument} onClick={() => setShowDocumentChain(true)}><Icon name="chain" /></button>
-                              <button className="toolbar-icon" type="button" title="Historique" disabled={!selectedDocument} onClick={() => setShowDocumentHistory(true)}><Icon name="history" /></button>
-                              <span className={`status-chip ${documentStatus.toLowerCase()}`}>{documentStatus}</span>
-                            </div>
-
-                            <div className="document-header-grid">
-                              <div className="document-identity-card">
-                                <p className="eyebrow">Document</p>
-                                <h3>{documentTypeOptions.find((option) => option.value === documentForm.type)?.label ?? documentForm.type}</h3>
-                                <div className="document-number-line">
-                                  <span>Numero</span>
-                                  <strong>{selectedDocument?.documentNumber ?? "-"}</strong>
-                                </div>
-                                <div className="document-meta-inline">
-                                  <label className="field compact-field">
-                                    <span>Type</span>
-                                    <select
-                                      disabled={documentEntryLocked}
-                                      value={documentForm.type}
-                                      onChange={(event) => setDocumentForm({
-                                        ...createDocumentForm(event.target.value),
-                                        issueDate: documentForm.issueDate || currentDateValue(),
-                                        dueDate: documentForm.dueDate,
-                                        clientId: documentForm.clientId,
-                                        supplierId: documentForm.supplierId,
-                                        warehouseId: documentForm.warehouseId,
-                                        notes: documentForm.notes,
-                                      })}
-                                    >
-                                      {documentTypeOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                                    </select>
-                                  </label>
-                                  <label className="field compact-field">
-                                    <span>Date</span>
-                                    <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
-                                    <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
-                                  </label>
-                                  <label className="field compact-field">
-                                    <span>Echeance</span>
-                                    <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.dueDate} onChange={(event) => setDocumentForm({ ...documentForm, dueDate: event.target.value })} />
-                                    <small className="field-help">{documentForm.dueDate ? formatBusinessDate(documentForm.dueDate) : "Date libre"}</small>
-                                  </label>
-                                  <label className="field compact-field">
-                                    <span>Agent</span>
-                                    <input value={currentAgentName} readOnly />
-                                  </label>
-                                </div>
-                              </div>
-
-                              <div className="document-party-card">
-                                <div className="document-party-lines">
-                                  {["QUOTATION", "CLIENT_ORDER", "DELIVERY_NOTE", "SALES_INVOICE", "PROFORMA_INVOICE", "CREDIT_NOTE"].includes(documentForm.type) ? (
-                                    <div className="document-client-selector">
-                                      <div className="selector-field">
-                                        <label className="field compact-field">
-                                          <span>Code client</span>
-                                          <input
-                                            disabled={documentLocked}
-                                            value={documentClientCode}
-                                            onChange={(event) => setDocumentClientCode(event.target.value.toUpperCase())}
-                                            onBlur={() => applyClientCodeSelection(documentClientCode)}
-                                            onKeyDown={(event) => {
-                                              if (event.key === "Enter") {
-                                                event.preventDefault();
-                                                applyClientCodeSelection(documentClientCode);
-                                              }
-                                            }}
-                                            placeholder="41100000"
-                                          />
-                                        </label>
-                                        <button className="field-icon-button" type="button" title="Recherche client" disabled={documentLocked} onClick={() => { setSelectorModal("client"); setSelectorSearch(documentClientCode); }}>
-                                          <Icon name="search" />
-                                        </button>
-                                      </div>
-                                      <label className="field compact-field">
-                                        <span>Client</span>
-                                        <input readOnly value={currentDocumentClient ? `${currentDocumentClient.companyName}` : ""} placeholder="Selectionner un client" />
-                                      </label>
-                                    </div>
-                                  ) : null}
-                                  {["SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(documentForm.type) ? (
-                                    <div className="selector-field">
-                                      <label className="field compact-field">
-                                        <span>Fournisseur</span>
-                                        <select disabled={documentEntryLocked} value={documentForm.supplierId} onChange={(event) => setDocumentForm({ ...documentForm, supplierId: event.target.value })}>
-                                          <option value="">Select</option>
-                                          {suppliers.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.companyName}</option>)}
-                                        </select>
-                                      </label>
-                                      <button className="field-icon-button" type="button" title="Recherche fournisseur" disabled={documentEntryLocked} onClick={() => { setSelectorModal("supplier"); setSelectorSearch(""); }}>
-                                        <Icon name="search" />
-                                      </button>
-                                    </div>
-                                  ) : null}
-                                  {["CLIENT_ORDER", "DELIVERY_NOTE", "SALES_INVOICE", "SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(documentForm.type) ? (
-                                    <div className="selector-field">
-                                      <label className="field compact-field">
-                                        <span>Depot</span>
-                                        <select disabled={documentEntryLocked} value={documentForm.warehouseId} onChange={(event) => setDocumentForm({ ...documentForm, warehouseId: event.target.value })}>
-                                          <option value="">Select</option>
-                                          {warehouses.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
-                                        </select>
-                                      </label>
-                                      <button className="field-icon-button" type="button" title="Recherche depot" disabled={documentEntryLocked} onClick={() => { setSelectorModal("warehouse"); setSelectorSearch(""); }}>
-                                        <Icon name="search" />
-                                      </button>
-                                    </div>
-                                  ) : null}
-                                </div>
-                                <div className="document-party-summary">
-                                  <span>Code: {currentDocumentClient?.code ?? currentDocumentSupplier?.code ?? "-"}</span>
-                                  <strong>{currentDocumentClient?.companyName ?? currentDocumentSupplier?.companyName ?? "Aucun partenaire"}</strong>
-                                  <span>{currentDocumentClient?.address ?? currentDocumentSupplier?.address ?? "Adresse non renseignee"}</span>
-                                  <span>{currentDocumentClient?.city ?? currentDocumentSupplier?.city ?? "Tunisie"}</span>
-                                  <span>M.F: {currentDocumentClient?.taxRegistration ?? currentDocumentSupplier?.taxRegistration ?? companyProfile?.taxRegistration ?? "-"}</span>
-                                  {currentDocumentClient ? <span>Solde: {money(currentDocumentClient.currentBalance)}</span> : null}
-                                  {currentDocumentClient ? <span className={clientCreditExceeded ? "warning-text" : undefined}>Encours: {money(clientEncours)}</span> : null}
-                                  <span>Depot: {currentDocumentWarehouse?.name ?? "Non choisi"}</span>
-                                  {clientCreditExceeded ? <span className="warning-text">Attention: limite credit depassee</span> : null}
-                                </div>
-                                <div className="document-approval-card">
-                                  <div className="document-approval-head">
-                                    <span>Acces saisie</span>
-                                    <strong>{documentEditAuthorized ? "BL debloque" : "Autorisation BL"}</strong>
-                                  </div>
-                                  <div className="document-approval-grid">
-                                    <label className="field compact-field">
-                                      <span>Utilisateur</span>
-                                      <select value={documentValidationUserId} disabled={documentValidationLoading || documentLocked} onChange={(event) => handleDocumentValidationUserChange(event.target.value)}>
-                                        <option value="">Selectionner</option>
-                                        {users.filter((item) => item.isActive).map((item) => (
-                                          <option key={item.id} value={item.id}>{item.fullName}</option>
-                                        ))}
-                                      </select>
-                                    </label>
-                                    <label className="field compact-field">
-                                      <span>Mot de passe</span>
-                                      <input
-                                        type="password"
-                                        value={documentValidationPassword}
-                                        disabled={documentValidationLoading || documentLocked}
-                                        onChange={(event) => setDocumentValidationPassword(event.target.value)}
-                                        onKeyDown={(event) => {
-                                          if (event.key === "Enter" && !documentLocked) {
-                                            event.preventDefault();
-                                            void confirmDocumentEditingAccess();
-                                          }
-                                        }}
-                                        placeholder="Mot de passe"
-                                      />
-                                    </label>
-                                  </div>
-                                  <div className="document-approval-actions">
-                                    <button className="button secondary compact-button" type="button" disabled={documentValidationLoading || documentLocked} onClick={() => void confirmDocumentEditingAccess()}>
-                                      <Icon name="unlock" />{documentValidationLoading ? "Verification..." : "Autoriser saisie"}
-                                    </button>
-                                    {documentEditAuthorized && documentAuthorizedByName ? (
-                                      <div className="document-approval-status">
-                                        <strong>Saisie autorisee</strong>
-                                        <span>{documentAuthorizedByName}</span>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                  <div className="document-approval-note">
-                                    <span>Tant que l'autorisation n'est pas validee, seule la saisie client reste accessible.</span>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className={`document-strip ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                              <div>
-                                <span>Numero</span>
-                                <strong>{selectedDocument?.documentNumber ?? "Nouveau document"}</strong>
-                              </div>
-                              <div>
-                                <span>Total Brut</span>
-                                <strong>{money(documentGrossAmount)}</strong>
-                              </div>
-                              <div>
-                                <span>TVA</span>
-                                <strong>{money(documentTaxAmount)}</strong>
-                              </div>
-                              <div>
-                                <span>Net</span>
-                                <strong>{money(documentNetAmount)}</strong>
-                              </div>
-                            </div>
-
-                            <div className={`document-finance-grid ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                              <article className="document-finance-panel">
-                                <div className="document-finance-head">
-                                  <span>Finance</span>
-                                  <strong>Calcul document</strong>
-                                </div>
-                                <div className="document-finance-body">
-                                  <div><span>Total Brut</span><strong>{money(documentGrossAmount)}</strong></div>
-                                  <div><span>Total Remises</span><strong>{money(documentDiscountAmount)}</strong></div>
-                                  <div><span>Total HTVA</span><strong>{money(documentSubtotal)}</strong></div>
-                                  <div><span>Total TVA</span><strong>{money(documentTaxAmount)}</strong></div>
-                                  <div><span>Timbre</span><strong>{money(documentStampAmount)}</strong></div>
-                                  <div><span>Total TTC</span><strong>{money(documentNetAmount)}</strong></div>
-                                  <div><span>Net Achat</span><strong>{money(documentCostAmount)}</strong></div>
-                                  <div><span>Marge benef.</span><strong>{money(documentMarginAmount)}</strong></div>
-                                  <div><span>Marge nette</span><strong>{documentMarginRate.toFixed(2)}%</strong></div>
-                                  <div><span>Remise globale</span><strong>{documentDiscountRate.toFixed(2)}%</strong></div>
-                                </div>
-                              </article>
-                              <article className="document-finance-panel compact-tax-panel">
-                                <div className="document-finance-head">
-                                  <span>TVA</span>
-                                  <strong>Assiette HTVA</strong>
-                                </div>
-                                <div className="table-wrap compact-finance-table">
-                                  <table>
-                                    <thead><tr><th>Taux</th><th>Assiette</th><th>Montant TVA</th></tr></thead>
-                                    <tbody>
-                                      {documentTaxBreakdown.map((row) => (
-                                        <tr key={`tax-top-standalone-${row.rate}`}>
-                                          <td>{row.rate.toFixed(0)}%</td>
-                                          <td>{money(row.baseAmount)}</td>
-                                          <td>{money(row.taxAmount)}</td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                                <div className="document-finance-foot">
-                                  <span>Taux moyen: {documentAverageTaxRate.toFixed(2)}%</span>
-                                  <span>Depot: {currentDocumentWarehouse?.code ?? "-"}</span>
-                                </div>
-                              </article>
-                            </div>
-
-                            <div className={`document-ops-grid ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                              <div><span>Articles</span><strong>{documentDistinctProducts}</strong></div>
-                              <div><span>Quantite totale</span><strong>{documentTotalQuantity}</strong></div>
-                              <div><span>Ruptures</span><strong className={documentShortageCount > 0 ? "warning-text" : undefined}>{documentShortageCount}</strong></div>
-                              <div><span>Depot actif</span><strong>{currentDocumentWarehouse?.name ?? "Non choisi"}</strong></div>
-                              <div><span>Solde client</span><strong>{currentDocumentClient ? money(currentDocumentClient.currentBalance) : money(0)}</strong></div>
-                              <div><span>Statut document</span><strong>{documentStatus}</strong></div>
-                            </div>
-
-                            <div className="document-entry-grid">
-                              <div className="line-action-panel">
-                                <button type="button" title="Ajouter ligne" disabled={documentEntryLocked} onClick={() => setDocumentForm({ ...documentForm, lines: [...documentForm.lines, { ...emptyInvoiceLine }] })}><Icon name="add-line" /></button>
-                                <button type="button" title="Supprimer ligne" disabled={documentEntryLocked || documentForm.lines.length <= 1} onClick={() => documentForm.lines.length > 1 ? setDocumentForm({ ...documentForm, lines: documentForm.lines.filter((_, index) => index !== selectedDocumentLineIndex) }) : undefined}><Icon name="remove-line" /></button>
-                                <button type="button" title="Recherche article" disabled={documentEntryLocked} onClick={() => openProductSelector(selectedDocumentLineIndex)}><Icon name="search" /></button>
-                                <button type="button" title="Appliquer remise" disabled={documentEntryLocked} onClick={() => updateSelectedDocumentLine({ discountAmount: String(Number(documentForm.lines[selectedDocumentLineIndex]?.discountAmount || 0) + 1) })}><Icon name="discount" /></button>
-                                <button type="button" title="Changer TVA" disabled={documentEntryLocked} onClick={() => updateSelectedDocumentLine({ taxRate: String(nextDeliveryTaxRate(Number(documentForm.lines[selectedDocumentLineIndex]?.taxRate || 0))) })}><Icon name="tax" /></button>
-                                <button type="button" title={`Conditionnement: ${documentLineDiagnostics[selectedDocumentLineIndex]?.packaging ?? "-"}`} disabled><Icon name="package" /></button>
-                              </div>
-
-                              <div className={`table-wrap dense-entry-wrap ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                                <table className="dense-entry-table">
-                                  <thead>
-                                    <tr>
-                                      <th>N</th>
-                                      <th>Code Article</th>
-                                      <th>Designation</th>
-                                      <th>Depot</th>
-                                      <th>Qte</th>
-                                      <th>En Stock</th>
-                                      <th>Prix U.HT</th>
-                                      <th>Remise</th>
-                                      <th>TVA%</th>
-                                      <th>P.U.TTC</th>
-                                      <th>Prix Total HT</th>
-                                      <th></th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {documentForm.lines.map((line, index) => {
-                                      const product = products.find((item) => item.id === line.productId) ?? null;
-                                      const diagnostics = documentLineDiagnostics[index];
-                                      const quantity = Number(line.quantity || 0);
-                                      const unitPrice = Number(line.unitPrice || 0);
-                                      const discount = Number(line.discountAmount || 0);
-                                      const unitHt = quantity > 0 ? Math.max((quantity * unitPrice - discount) / quantity, 0) : unitPrice;
-                                      const unitTtc = unitHt * (1 + Number(line.taxRate || 0) / 100);
-                                      const lineTotal = Math.max(quantity * unitPrice - discount, 0);
-
-                                      return (
-                                        <tr key={`doc-line-standalone-${index}`} className={`${selectedDocumentLineIndex === index ? "table-row-active" : ""}${diagnostics?.stockShortage ? " table-row-warning" : ""}`} onClick={() => setSelectedDocumentLineIndex(index)}>
-                                          <td className="line-number-cell">{index + 1}</td>
-                                          <td>
-                                            <div className="line-code-cell">
-                                              <input
-                                                ref={(element) => {
-                                                  documentCodeRefs.current[index] = element;
-                                                }}
-                                                className="dense-code-input"
-                                                value={line.entryCode}
-                                                disabled={documentEntryLocked}
-                                                onFocus={() => setSelectedDocumentLineIndex(index)}
-                                                onChange={(event) => updateDocumentLine(index, "entryCode", event.target.value.toUpperCase())}
-                                                onBlur={() => applyProductCodeToDocumentLine(index)}
-                                                onKeyDown={(event) => {
-                                                  if (event.key === "Enter") {
-                                                    event.preventDefault();
-                                                    applyProductCodeToDocumentLine(index);
-                                                  }
-                                                }}
-                                                placeholder="Code / barcode"
-                                              />
-                                              <button className="field-icon-button line-search-button" type="button" title="Recherche article" disabled={documentEntryLocked} onClick={() => openProductSelector(index)}>
-                                                <Icon name="search" />
-                                              </button>
-                                            </div>
-                                          </td>
-                                          <td>
-                                            <div className="line-designation">
-                                              <strong>{product ? product.name : "-"}</strong>
-                                              <span>{product ? `${product.code}${product.barcode ? ` / ${product.barcode}` : ""}  |  ${diagnostics?.packaging ?? product.unitLabel}  |  Stock depot: ${diagnostics?.availableStock ?? 0}` : "Aucun article selectionne"}</span>
-                                            </div>
-                                          </td>
-                                          <td>{currentDocumentWarehouse?.code ?? "-"}</td>
-                                          <td>
-                                            <input
-                                              ref={(element) => {
-                                                documentQuantityRefs.current[index] = element;
-                                              }}
-                                              className="dense-qty-input"
-                                              type="number"
-                                              value={line.quantity}
-                                              disabled={documentEntryLocked}
-                                              onFocus={() => setSelectedDocumentLineIndex(index)}
-                                              onChange={(event) => updateDocumentLine(index, "quantity", event.target.value)}
-                                              onKeyDown={(event) => {
-                                                if (event.key === "Enter") {
-                                                  event.preventDefault();
-                                                  commitDocumentLine(index);
-                                                }
-                                                if (event.key === "Tab" && !event.shiftKey && Number(line.quantity || 0) > 0) {
-                                                  commitDocumentLine(index);
-                                                }
-                                              }}
-                                            />
-                                          </td>
-                                          <td>
-                                            <span className={diagnostics?.stockShortage ? "warning-text" : undefined}>{diagnostics?.availableStock ?? 0}</span>
-                                          </td>
-                                          <td>
-                                            <input className="dense-qty-input" disabled={documentEntryLocked} type="number" value={line.unitPrice} onFocus={() => setSelectedDocumentLineIndex(index)} onChange={(event) => updateDocumentLine(index, "unitPrice", event.target.value)} onKeyDown={(event) => {
-                                              if (event.key === "Enter") {
-                                                event.preventDefault();
-                                                focusDocumentQuantity(index);
-                                              }
-                                            }} />
-                                          </td>
-                                          <td>
-                                            <input className="dense-qty-input" disabled={documentEntryLocked} type="number" value={line.discountAmount} onFocus={() => setSelectedDocumentLineIndex(index)} onChange={(event) => updateDocumentLine(index, "discountAmount", event.target.value)} onKeyDown={(event) => {
-                                              if (event.key === "Enter") {
-                                                event.preventDefault();
-                                                commitDocumentLine(index);
-                                              }
-                                            }} />
-                                          </td>
-                                          <td>{Number(line.taxRate || 0).toFixed(2)}%</td>
-                                          <td>{money(unitTtc)}</td>
-                                          <td>{money(lineTotal)}</td>
-                                          <td>
-                                            {documentForm.lines.length > 1 ? <button className="button ghost compact-button" disabled={documentEntryLocked} type="button" onClick={() => setDocumentForm({ ...documentForm, lines: documentForm.lines.filter((_, lineIndex) => lineIndex !== index) })}>X</button> : null}
-                                          </td>
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-                            <div className="document-main-actions">
-                              <button className="button secondary" disabled={documentEntryLocked} type="button" onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Document updated" : "Document draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" />Enregistrer</button>
-                              {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button primary" disabled={!canValidateSelectedDocument || documentValidationLoading || (documentRequiresAuthorization && !documentEditAuthorized)} type="button" onClick={() => void confirmDocumentValidation()}><Icon name="validate" />{documentValidationLoading ? "Verification..." : "Valider"}</button> : null}
-                              {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button ghost" type="button" onClick={() => void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentId); }, "Document cancelled", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="cancel" />Annuler</button> : null}
-                              {selectedDocumentId && selectedDocument?.type === "DELIVERY_NOTE" && selectedDocument.status === "VALIDATED" ? <button className="button secondary" type="button" onClick={() => void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE"); loadDocumentIntoEditor(generated); }, "Facture generated", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="invoice" />Generer Facture</button> : null}
-                            </div>
-                            <label className="field">
-                              <span>Commentaire</span>
-                              <textarea disabled={documentEntryLocked} value={documentForm.notes} onChange={(event) => setDocumentForm({ ...documentForm, notes: event.target.value })} rows={3} />
-                            </label>
-                            {documentLineDiagnostics.some((line) => line.stockShortage) ? <p className="warning-text">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p> : null}
-                          </article>
-                        </section>
-
-                        <section className="content-grid document-bottom-grid">
-                          <article className="panel">
-                            <p className="eyebrow">Detail TVA</p>
-                            <h3>Ventilation fiscale</h3>
-                            <div className="table-wrap">
-                              <table>
-                                <thead><tr><th>Taux TVA</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
-                                <tbody>
-                                  {documentTaxBreakdown.map((row) => (
-                                    <tr key={`tax-standalone-${row.rate}`}>
-                                      <td>{row.rate.toFixed(2)}%</td>
-                                      <td>{money(row.baseAmount)}</td>
-                                      <td>{money(row.taxAmount)}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </article>
-                          <article className="panel">
-                            <p className="eyebrow">Totaux</p>
-                            <h3>Synthese document</h3>
-                            <div className="totals-box">
-                              <div><span>Tot Brut</span><strong>{money(documentGrossAmount)}</strong></div>
-                              <div><span>Tot Remise</span><strong>{money(documentDiscountAmount)}</strong></div>
-                              <div><span>Tot HT</span><strong>{money(documentSubtotal)}</strong></div>
-                              <div><span>Tot TVA</span><strong>{money(documentTaxAmount)}</strong></div>
-                              <div><span>Fodec</span><strong>{fiscalSettings?.fodecEnabled ? `${fiscalSettings.fodecRate}%` : "0.00"}</strong></div>
-                              <div><span>Timbre</span><strong>{fiscalSettings?.stampDutyEnabled ? money(Number(fiscalSettings.stampDutyAmount)) : money(0)}</strong></div>
-                              <div className="totals-net"><span>Net</span><strong>{money(documentNetAmount)}</strong></div>
-                            </div>
-                          </article>
-                        </section>
-                      </>
-                    ) : (
-                      <section className="route-page-shell">
-                        <div className="route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel" style={getFloatingWindowStyle("document-editor")} onMouseDown={() => focusFloatingWindow("document-editor")}>
-                          <div className="modal-header floating-window-header" onMouseDown={(event) => beginFloatingWindowDrag("document-editor", event)}>
-                            <div>
-                              <p className="eyebrow">Documents</p>
-                              <h3>{selectedDocument?.documentNumber ?? "Nouveau document"}</h3>
-                            </div>
-                            <button className="toolbar-icon" type="button" onClick={closeDocumentEditor}><Icon name="close" /></button>
-                          </div>
-                          <section className="document-workspace">
-                            <article className="panel form-panel">
-                              <div className="document-toolbar">
-                                <button className="toolbar-icon" type="button" title="Nouveau document" onClick={() => openNewDocumentEditor("DELIVERY_NOTE")}><Icon name="new" /></button>
-                                <button className="toolbar-icon" type="button" title="Enregistrer" disabled={documentEntryLocked} onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Delivery note updated" : "Delivery note draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" /></button>
-                                <button
-                                  className="toolbar-icon"
-                                  type="button"
-                                  title="Supprimer"
-                                  disabled={!selectedDocumentId || documentLocked}
-                                  onClick={() => selectedDocumentId && selectedDocument?.status === "DRAFT"
-                                    ? void mutate(async () => {
-                                      await api.deleteBusinessDocument(selectedDocumentId);
-                                      setSelectedDocumentId(null);
-                                      setShowDocumentHistory(false);
-                                      setDocumentForm(createDocumentForm("DELIVERY_NOTE"));
-                                    }, "Draft document deleted", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])
-                                    : undefined}
-                                >
-                                  <Icon name="delete" />
-                                </button>
-                                <button className="toolbar-icon" type="button" title="Apercu impression" disabled={!selectedDocument} onClick={() => selectedDocument ? openInternalPreview({ kind: "business-document", id: selectedDocument.id }) : undefined}><Icon name="print" /></button>
-                                <button className="toolbar-icon" type="button" title="Recherche document" onClick={() => setShowDocumentLookup(true)}><Icon name="search" /></button>
-                                <div className="toolbar-search">
-                                  <input
-                                    value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
-                                    onKeyDown={(event) => {
-                                      if (event.key === "Enter" && filteredBusinessDocuments[0]) {
-                                        event.preventDefault();
-                                        loadDocumentIntoEditor(filteredBusinessDocuments[0]);
-                                      }
-                                    }}
-                                    placeholder="Recherche document"
-                                  />
-                                </div>
-                                <button className="toolbar-icon" type="button" title="Document precedent" onClick={() => previousDocument ? loadDocumentIntoEditor(previousDocument) : undefined}><Icon name="prev" /></button>
-                                <button className="toolbar-icon" type="button" title="Document suivant" onClick={() => nextDocument ? loadDocumentIntoEditor(nextDocument) : undefined}><Icon name="next" /></button>
-                                <button className="toolbar-icon" type="button" title="Voir chaine documentaire" disabled={!selectedDocument} onClick={() => setShowDocumentChain(true)}><Icon name="chain" /></button>
-                                <button className="toolbar-icon" type="button" title="Historique" disabled={!selectedDocument} onClick={() => setShowDocumentHistory(true)}><Icon name="history" /></button>
-                                <span className={`status-chip ${documentStatus.toLowerCase()}`}>{documentStatus}</span>
-                              </div>
-
-                              <div className="document-header-grid">
-                                <div className="document-identity-card">
-                                  <p className="eyebrow">Document</p>
-                                  <h3>{documentTypeOptions.find((option) => option.value === documentForm.type)?.label ?? documentForm.type}</h3>
-                                  <div className="document-number-line">
-                                    <span>Numero</span>
-                                    <strong>{selectedDocument?.documentNumber ?? "-"}</strong>
-                                  </div>
-                                  <div className="document-meta-inline">
-                                    <label className="field compact-field">
-                                      <span>Type</span>
-                                      <select
-                                        disabled={documentEntryLocked}
-                                        value={documentForm.type}
-                                        onChange={(event) => setDocumentForm({
-                                          ...createDocumentForm(event.target.value),
-                                          issueDate: documentForm.issueDate || currentDateValue(),
-                                          dueDate: documentForm.dueDate,
-                                          clientId: documentForm.clientId,
-                                          supplierId: documentForm.supplierId,
-                                          warehouseId: documentForm.warehouseId,
-                                          notes: documentForm.notes,
-                                        })}
-                                      >
-                                        {documentTypeOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                                      </select>
-                                    </label>
-                                    <label className="field compact-field">
-                                      <span>Date</span>
-                                      <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
-                                      <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
-                                    </label>
-                                    <label className="field compact-field">
-                                      <span>Echeance</span>
-                                      <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.dueDate} onChange={(event) => setDocumentForm({ ...documentForm, dueDate: event.target.value })} />
-                                      <small className="field-help">{documentForm.dueDate ? formatBusinessDate(documentForm.dueDate) : "Date libre"}</small>
-                                    </label>
-                                    <label className="field compact-field">
-                                      <span>Agent</span>
-                                      <input value={currentAgentName} readOnly />
-                                    </label>
-                                  </div>
-                                </div>
-
-                                <div className="document-party-card">
-                                  <div className="document-party-lines">
-                                    {["QUOTATION", "CLIENT_ORDER", "DELIVERY_NOTE", "SALES_INVOICE", "PROFORMA_INVOICE", "CREDIT_NOTE"].includes(documentForm.type) ? (
-                                      <div className="document-client-selector">
-                                        <div className="selector-field">
-                                          <label className="field compact-field">
-                                            <span>Code client</span>
-                                            <input
-                                              disabled={documentLocked}
-                                              value={documentClientCode}
-                                              onChange={(event) => setDocumentClientCode(event.target.value.toUpperCase())}
-                                              onBlur={() => applyClientCodeSelection(documentClientCode)}
-                                              onKeyDown={(event) => {
-                                                if (event.key === "Enter") {
-                                                  event.preventDefault();
-                                                  applyClientCodeSelection(documentClientCode);
-                                                }
-                                              }}
-                                              placeholder="41100000"
-                                            />
-                                          </label>
-                                          <button className="field-icon-button" type="button" title="Recherche client" disabled={documentLocked} onClick={() => { setSelectorModal("client"); setSelectorSearch(documentClientCode); }}>
-                                            <Icon name="search" />
-                                          </button>
-                                        </div>
-                                        <label className="field compact-field">
-                                          <span>Client</span>
-                                          <input readOnly value={currentDocumentClient ? `${currentDocumentClient.companyName}` : ""} placeholder="Selectionner un client" />
-                                        </label>
-                                      </div>
-                                    ) : null}
-                                    {["SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(documentForm.type) ? (
-                                      <div className="selector-field">
-                                        <label className="field compact-field">
-                                          <span>Fournisseur</span>
-                                          <select disabled={documentEntryLocked} value={documentForm.supplierId} onChange={(event) => setDocumentForm({ ...documentForm, supplierId: event.target.value })}>
-                                            <option value="">Select</option>
-                                            {suppliers.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.companyName}</option>)}
-                                          </select>
-                                        </label>
-                                        <button className="field-icon-button" type="button" title="Recherche fournisseur" disabled={documentEntryLocked} onClick={() => { setSelectorModal("supplier"); setSelectorSearch(""); }}>
-                                          <Icon name="search" />
-                                        </button>
-                                      </div>
-                                    ) : null}
-                                    {["CLIENT_ORDER", "DELIVERY_NOTE", "SALES_INVOICE", "SUPPLIER_ORDER", "GOODS_RECEIPT", "SUPPLIER_INVOICE"].includes(documentForm.type) ? (
-                                      <div className="selector-field">
-                                        <label className="field compact-field">
-                                          <span>Depot</span>
-                                          <select disabled={documentEntryLocked} value={documentForm.warehouseId} onChange={(event) => setDocumentForm({ ...documentForm, warehouseId: event.target.value })}>
-                                            <option value="">Select</option>
-                                            {warehouses.map((item) => <option key={item.id} value={item.id}>{item.code} - {item.name}</option>)}
-                                          </select>
-                                        </label>
-                                        <button className="field-icon-button" type="button" title="Recherche depot" disabled={documentEntryLocked} onClick={() => { setSelectorModal("warehouse"); setSelectorSearch(""); }}>
-                                          <Icon name="search" />
-                                        </button>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                  <div className="document-party-summary">
-                                    <span>Code: {currentDocumentClient?.code ?? currentDocumentSupplier?.code ?? "-"}</span>
-                                    <strong>{currentDocumentClient?.companyName ?? currentDocumentSupplier?.companyName ?? "Aucun partenaire"}</strong>
-                                    <span>{currentDocumentClient?.address ?? currentDocumentSupplier?.address ?? "Adresse non renseignee"}</span>
-                                    <span>{currentDocumentClient?.city ?? currentDocumentSupplier?.city ?? "Tunisie"}</span>
-                                    <span>M.F: {currentDocumentClient?.taxRegistration ?? currentDocumentSupplier?.taxRegistration ?? companyProfile?.taxRegistration ?? "-"}</span>
-                                    {currentDocumentClient ? <span>Solde: {money(currentDocumentClient.currentBalance)}</span> : null}
-                                    {currentDocumentClient ? <span className={clientCreditExceeded ? "warning-text" : undefined}>Encours: {money(clientEncours)}</span> : null}
-                                    <span>Depot: {currentDocumentWarehouse?.name ?? "Non choisi"}</span>
-                                    {clientCreditExceeded ? <span className="warning-text">Attention: limite credit depassee</span> : null}
-                                  </div>
-                                  <div className="document-approval-card">
-                                    <div className="document-approval-head">
-                                      <span>Acces saisie</span>
-                                      <strong>{documentEditAuthorized ? "BL debloque" : "Autorisation BL"}</strong>
-                                    </div>
-                                    <div className="document-approval-grid">
-                                      <label className="field compact-field">
-                                        <span>Utilisateur</span>
-                                        <select value={documentValidationUserId} disabled={documentValidationLoading || documentLocked} onChange={(event) => handleDocumentValidationUserChange(event.target.value)}>
-                                          <option value="">Selectionner</option>
-                                          {users.filter((item) => item.isActive).map((item) => (
-                                            <option key={item.id} value={item.id}>{item.fullName}</option>
-                                          ))}
-                                        </select>
-                                      </label>
-                                      <label className="field compact-field">
-                                        <span>Mot de passe</span>
-                                        <input
-                                          type="password"
-                                          value={documentValidationPassword}
-                                          disabled={documentValidationLoading || documentLocked}
-                                          onChange={(event) => setDocumentValidationPassword(event.target.value)}
-                                          onKeyDown={(event) => {
-                                            if (event.key === "Enter" && !documentLocked) {
-                                              event.preventDefault();
-                                              void confirmDocumentEditingAccess();
-                                            }
-                                          }}
-                                          placeholder="Mot de passe"
-                                        />
-                                      </label>
-                                    </div>
-                                    <div className="document-approval-actions">
-                                      <button className="button secondary compact-button" type="button" disabled={documentValidationLoading || documentLocked} onClick={() => void confirmDocumentEditingAccess()}>
-                                        <Icon name="unlock" />{documentValidationLoading ? "Verification..." : "Autoriser saisie"}
-                                      </button>
-                                      {documentEditAuthorized && documentAuthorizedByName ? (
-                                        <div className="document-approval-status">
-                                          <strong>Saisie autorisee</strong>
-                                          <span>{documentAuthorizedByName}</span>
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                    <div className="document-approval-note">
-                                      <span>Tant que l'autorisation n'est pas validee, seule la saisie client reste accessible.</span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className={`document-strip ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                                <div>
-                                  <span>Numero</span>
-                                  <strong>{selectedDocument?.documentNumber ?? "Nouveau document"}</strong>
-                                </div>
-                                <div>
-                                  <span>Total Brut</span>
-                                  <strong>{money(documentGrossAmount)}</strong>
-                                </div>
-                                <div>
-                                  <span>TVA</span>
-                                  <strong>{money(documentTaxAmount)}</strong>
-                                </div>
-                                <div>
-                                  <span>Net</span>
-                                  <strong>{money(documentNetAmount)}</strong>
-                                </div>
-                              </div>
-
-                              <div className={`document-finance-grid ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                                <article className="document-finance-panel">
-                                  <div className="document-finance-head">
-                                    <span>Finance</span>
-                                    <strong>Calcul document</strong>
-                                  </div>
-                                  <div className="document-finance-body">
-                                    <div><span>Total Brut</span><strong>{money(documentGrossAmount)}</strong></div>
-                                    <div><span>Total Remises</span><strong>{money(documentDiscountAmount)}</strong></div>
-                                    <div><span>Total HTVA</span><strong>{money(documentSubtotal)}</strong></div>
-                                    <div><span>Total TVA</span><strong>{money(documentTaxAmount)}</strong></div>
-                                    <div><span>Timbre</span><strong>{money(documentStampAmount)}</strong></div>
-                                    <div><span>Total TTC</span><strong>{money(documentNetAmount)}</strong></div>
-                                    <div><span>Net Achat</span><strong>{money(documentCostAmount)}</strong></div>
-                                    <div><span>Marge benef.</span><strong>{money(documentMarginAmount)}</strong></div>
-                                    <div><span>Marge nette</span><strong>{documentMarginRate.toFixed(2)}%</strong></div>
-                                    <div><span>Remise globale</span><strong>{documentDiscountRate.toFixed(2)}%</strong></div>
-                                  </div>
-                                </article>
-                                <article className="document-finance-panel compact-tax-panel">
-                                  <div className="document-finance-head">
-                                    <span>TVA</span>
-                                    <strong>Assiette HTVA</strong>
-                                  </div>
-                                  <div className="table-wrap compact-finance-table">
-                                    <table>
-                                      <thead><tr><th>Taux</th><th>Assiette</th><th>Montant TVA</th></tr></thead>
-                                      <tbody>
-                                        {documentTaxBreakdown.map((row) => (
-                                          <tr key={`tax-top-floating-${row.rate}`}>
-                                            <td>{row.rate.toFixed(0)}%</td>
-                                            <td>{money(row.baseAmount)}</td>
-                                            <td>{money(row.taxAmount)}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                  <div className="document-finance-foot">
-                                    <span>Taux moyen: {documentAverageTaxRate.toFixed(2)}%</span>
-                                    <span>Depot: {currentDocumentWarehouse?.code ?? "-"}</span>
-                                  </div>
-                                </article>
-                              </div>
-
-                              <div className={`document-ops-grid ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                                <div><span>Articles</span><strong>{documentDistinctProducts}</strong></div>
-                                <div><span>Quantite totale</span><strong>{documentTotalQuantity}</strong></div>
-                                <div><span>Ruptures</span><strong className={documentShortageCount > 0 ? "warning-text" : undefined}>{documentShortageCount}</strong></div>
-                                <div><span>Depot actif</span><strong>{currentDocumentWarehouse?.name ?? "Non choisi"}</strong></div>
-                                <div><span>Solde client</span><strong>{currentDocumentClient ? money(currentDocumentClient.currentBalance) : money(0)}</strong></div>
-                                <div><span>Statut document</span><strong>{documentStatus}</strong></div>
-                              </div>
-
-                              <div className="document-entry-grid">
-                                <div className="line-action-panel">
-                                  <button type="button" title="Ajouter ligne" disabled={documentEntryLocked} onClick={() => setDocumentForm({ ...documentForm, lines: [...documentForm.lines, { ...emptyInvoiceLine }] })}><Icon name="add-line" /></button>
-                                  <button type="button" title="Supprimer ligne" disabled={documentEntryLocked || documentForm.lines.length <= 1} onClick={() => documentForm.lines.length > 1 ? setDocumentForm({ ...documentForm, lines: documentForm.lines.filter((_, index) => index !== selectedDocumentLineIndex) }) : undefined}><Icon name="remove-line" /></button>
-                                  <button type="button" title="Recherche article" disabled={documentEntryLocked} onClick={() => openProductSelector(selectedDocumentLineIndex)}><Icon name="search" /></button>
-                                  <button type="button" title="Appliquer remise" disabled={documentEntryLocked} onClick={() => updateSelectedDocumentLine({ discountAmount: String(Number(documentForm.lines[selectedDocumentLineIndex]?.discountAmount || 0) + 1) })}><Icon name="discount" /></button>
-                                  <button type="button" title="Changer TVA" disabled={documentEntryLocked} onClick={() => updateSelectedDocumentLine({ taxRate: String(nextDeliveryTaxRate(Number(documentForm.lines[selectedDocumentLineIndex]?.taxRate || 0))) })}><Icon name="tax" /></button>
-                                  <button type="button" title={`Conditionnement: ${documentLineDiagnostics[selectedDocumentLineIndex]?.packaging ?? "-"}`} disabled><Icon name="package" /></button>
-                                </div>
-
-                                <div className={`table-wrap dense-entry-wrap ${documentEntryLocked ? "document-section-locked" : ""}`}>
-                                  <table className="dense-entry-table">
-                                    <thead>
-                                      <tr>
-                                        <th>N</th>
-                                        <th>Code Article</th>
-                                        <th>Designation</th>
-                                        <th>Qte</th>
-                                        <th>Prix Unit Brut</th>
-                                        <th>Remise</th>
-                                        <th>Prix Unit HT</th>
-                                        <th>Prix Total HT</th>
-                                        <th></th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {documentForm.lines.map((line, index) => {
-                                        const product = products.find((item) => item.id === line.productId) ?? null;
-                                        const diagnostics = documentLineDiagnostics[index];
-                                        const quantity = Number(line.quantity || 0);
-                                        const unitPrice = Number(line.unitPrice || 0);
-                                        const discount = Number(line.discountAmount || 0);
-                                        const unitHt = quantity > 0 ? Math.max((quantity * unitPrice - discount) / quantity, 0) : unitPrice;
-                                        const unitTtc = unitHt * (1 + Number(line.taxRate || 0) / 100);
-                                        const lineTotal = Math.max(quantity * unitPrice - discount, 0);
-
-                                        return (
-                                          <tr key={`doc-line-${index}`} className={`${selectedDocumentLineIndex === index ? "table-row-active" : ""}${diagnostics?.stockShortage ? " table-row-warning" : ""}`} onClick={() => setSelectedDocumentLineIndex(index)}>
-                                            <td className="line-number-cell">{index + 1}</td>
-                                            <td>
-                                              <div className="line-code-cell">
-                                                <input
-                                                  ref={(element) => {
-                                                    documentCodeRefs.current[index] = element;
-                                                  }}
-                                                  className="dense-code-input"
-                                                  value={line.entryCode}
-                                                  disabled={documentEntryLocked}
-                                                  onFocus={() => setSelectedDocumentLineIndex(index)}
-                                                  onChange={(event) => updateDocumentLine(index, "entryCode", event.target.value.toUpperCase())}
-                                                  onBlur={() => applyProductCodeToDocumentLine(index)}
-                                                  onKeyDown={(event) => {
-                                                    if (event.key === "Enter") {
-                                                      event.preventDefault();
-                                                      applyProductCodeToDocumentLine(index);
-                                                    }
-                                                  }}
-                                                  placeholder="Code / barcode"
-                                                />
-                                                <button className="field-icon-button line-search-button" type="button" title="Recherche article" disabled={documentEntryLocked} onClick={() => openProductSelector(index)}>
-                                                  <Icon name="search" />
-                                                </button>
-                                              </div>
-                                            </td>
-                                            <td>
-                                              <div className="line-designation">
-                                                <strong>{product ? product.name : "-"}</strong>
-                                                <span>{product ? `${product.code}${product.barcode ? ` / ${product.barcode}` : ""}  |  ${diagnostics?.packaging ?? product.unitLabel}  |  Stock depot: ${diagnostics?.availableStock ?? 0}` : "Aucun article selectionne"}</span>
-                                              </div>
-                                            </td>
-                                            <td>{currentDocumentWarehouse?.code ?? "-"}</td>
-                                            <td>
-                                              <input
-                                                ref={(element) => {
-                                                  documentQuantityRefs.current[index] = element;
-                                                }}
-                                                className="dense-qty-input"
-                                                type="number"
-                                                value={line.quantity}
-                                                disabled={documentEntryLocked}
-                                                onFocus={() => setSelectedDocumentLineIndex(index)}
-                                                onChange={(event) => updateDocumentLine(index, "quantity", event.target.value)}
-                                                onKeyDown={(event) => {
-                                                  if (event.key === "Enter") {
-                                                    event.preventDefault();
-                                                    commitDocumentLine(index);
-                                                  }
-                                                  if (event.key === "Tab" && !event.shiftKey && Number(line.quantity || 0) > 0) {
-                                                    commitDocumentLine(index);
-                                                  }
-                                                }}
-                                              />
-                                            </td>
-                                            <td>
-                                              <span className={diagnostics?.stockShortage ? "warning-text" : undefined}>{diagnostics?.availableStock ?? 0}</span>
-                                            </td>
-                                            <td>
-                                              <input className="dense-qty-input" disabled={documentEntryLocked} type="number" value={line.unitPrice} onFocus={() => setSelectedDocumentLineIndex(index)} onChange={(event) => updateDocumentLine(index, "unitPrice", event.target.value)} onKeyDown={(event) => {
-                                                if (event.key === "Enter") {
-                                                  event.preventDefault();
-                                                  focusDocumentQuantity(index);
-                                                }
-                                              }} />
-                                            </td>
-                                            <td>
-                                              <input className="dense-qty-input" disabled={documentEntryLocked} type="number" value={line.discountAmount} onFocus={() => setSelectedDocumentLineIndex(index)} onChange={(event) => updateDocumentLine(index, "discountAmount", event.target.value)} onKeyDown={(event) => {
-                                                if (event.key === "Enter") {
-                                                  event.preventDefault();
-                                                  commitDocumentLine(index);
-                                                }
-                                              }} />
-                                            </td>
-                                            <td>{Number(line.taxRate || 0).toFixed(2)}%</td>
-                                            <td>{money(unitTtc)}</td>
-                                            <td>{money(lineTotal)}</td>
-                                            <td>
-                                              {documentForm.lines.length > 1 ? <button className="button ghost compact-button" disabled={documentEntryLocked} type="button" onClick={() => setDocumentForm({ ...documentForm, lines: documentForm.lines.filter((_, lineIndex) => lineIndex !== index) })}>X</button> : null}
-                                            </td>
-                                          </tr>
-                                        );
-                                      })}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              </div>
-                              <div className="document-main-actions">
-                                <button className="button secondary" disabled={documentEntryLocked} type="button" onClick={() => void mutate(saveCurrentDocumentDraft, selectedDocumentId ? "Document updated" : "Document draft saved", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="save" />Enregistrer</button>
-                                {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button primary" disabled={!canValidateSelectedDocument || documentValidationLoading || (documentRequiresAuthorization && !documentEditAuthorized)} type="button" onClick={() => void confirmDocumentValidation()}><Icon name="validate" />{documentValidationLoading ? "Verification..." : "Valider"}</button> : null}
-                                {selectedDocumentId && selectedDocument?.status === "DRAFT" ? <button className="button ghost" type="button" onClick={() => void mutate(async () => { await api.cancelBusinessDocument(selectedDocumentId); }, "Document cancelled", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="cancel" />Annuler</button> : null}
-                                {selectedDocumentId && selectedDocument?.type === "DELIVERY_NOTE" && selectedDocument.status === "VALIDATED" ? <button className="button secondary" type="button" onClick={() => void mutate(async () => { const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE"); loadDocumentIntoEditor(generated); }, "Facture generated", ["businessDocuments", "deliveryNoteRegistry", "dashboard"])}><Icon name="invoice" />Generer Facture</button> : null}
-                              </div>
-                              <label className="field">
-                                <span>Commentaire</span>
-                                <textarea disabled={documentEntryLocked} value={documentForm.notes} onChange={(event) => setDocumentForm({ ...documentForm, notes: event.target.value })} rows={3} />
-                              </label>
-                              {documentLineDiagnostics.some((line) => line.stockShortage) ? <p className="warning-text">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p> : null}
-                            </article>
-                          </section>
-
-                          <section className="content-grid document-bottom-grid">
-                            <article className="panel">
-                              <p className="eyebrow">Detail TVA</p>
-                              <h3>Ventilation fiscale</h3>
-                              <div className="table-wrap">
-                                <table>
-                                  <thead><tr><th>Taux TVA</th><th>Mt HT</th><th>Mt TVA</th></tr></thead>
-                                  <tbody>
-                                    {documentTaxBreakdown.map((row) => (
-                                      <tr key={`tax-${row.rate}`}>
-                                        <td>{row.rate.toFixed(2)}%</td>
-                                        <td>{money(row.baseAmount)}</td>
-                                        <td>{money(row.taxAmount)}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </article>
-                            <article className="panel">
-                              <p className="eyebrow">Totaux</p>
-                              <h3>Synthese document</h3>
-                              <div className="totals-box">
-                                <div><span>Tot Brut</span><strong>{money(documentGrossAmount)}</strong></div>
-                                <div><span>Tot Remise</span><strong>{money(documentDiscountAmount)}</strong></div>
-                                <div><span>Tot HT</span><strong>{money(documentSubtotal)}</strong></div>
-                                <div><span>Tot TVA</span><strong>{money(documentTaxAmount)}</strong></div>
-                                <div><span>Fodec</span><strong>{fiscalSettings?.fodecEnabled ? `${fiscalSettings.fodecRate}%` : "0.00"}</strong></div>
-                                <div><span>Timbre</span><strong>{fiscalSettings?.stampDutyEnabled ? money(Number(fiscalSettings.stampDutyAmount)) : money(0)}</strong></div>
-                                <div className="totals-net"><span>Net</span><strong>{money(documentNetAmount)}</strong></div>
-                              </div>
-                            </article>
-                          </section>
-                        </div>
-                      </section>
-                    )
+                    <BonDeLivraisonWindow
+                      document={selectedDocument}
+                      clients={clients}
+                      products={products}
+                      productsById={productsById}
+                      productLookup={productLookup}
+                      warehouses={warehouses}
+                      users={users}
+                      currentUser={session?.user ?? null}
+                      companyProfile={companyProfile}
+                      fiscalSettings={fiscalSettings}
+                      payments={payments}
+                      onSaveDraft={async (draftData) => {
+                        await mutate(async () => {
+                          if (selectedDocumentId) {
+                            await api.updateBusinessDocument(selectedDocumentId, {
+                              type: "DELIVERY_NOTE",
+                              issueDate: draftData.issueDate,
+                              clientId: draftData.clientId,
+                              warehouseId: draftData.warehouseId,
+                              notes: draftData.notes,
+                              lines: draftData.lines,
+                            });
+                          } else {
+                            const created = await api.createBusinessDocument({
+                              type: "DELIVERY_NOTE",
+                              issueDate: draftData.issueDate,
+                              clientId: draftData.clientId,
+                              warehouseId: draftData.warehouseId,
+                              notes: draftData.notes,
+                              lines: draftData.lines,
+                            });
+                            setSelectedDocumentId(created.id);
+                          }
+                        }, selectedDocumentId ? "BL enregistré" : "Brouillon BL enregistré", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]);
+                      }}
+                      onValidate={async () => {
+                        if (!selectedDocumentId) return;
+                        await mutate(async () => {
+                          await api.validateBusinessDocument(selectedDocumentId);
+                        }, "BL validé avec succès", ["businessDocuments", "deliveryNoteRegistry", "stockLevels", "stockMovements", "dashboard"]);
+                      }}
+                      onDuplicate={async () => {
+                        await mutate(duplicateCurrentDocument, "Document dupliqué", ["businessDocuments", "deliveryNoteRegistry", "dashboard"]);
+                      }}
+                      onPrint={() => {
+                        if (selectedDocument) {
+                          openInternalPreview({ kind: "business-document", id: selectedDocument.id });
+                        }
+                      }}
+                      onExportPdf={() => {
+                        if (selectedDocument) {
+                          openInternalPreview({ kind: "business-document", id: selectedDocument.id });
+                        }
+                      }}
+                      onHistory={() => setShowDocumentHistory(true)}
+                      onClose={closeDocumentEditor}
+                      onOpenNewClient={openNewClientEditor}
+                      onTransformToInvoice={async () => {
+                        if (!selectedDocumentId || selectedDocument?.status !== "VALIDATED") {
+                          setError("Le BL doit être validé avant d'être transformé en facture.");
+                          return;
+                        }
+                        await mutate(async () => {
+                          const generated = await api.generateBusinessDocument(selectedDocumentId, "SALES_INVOICE");
+                          await openBusinessDocument(generated.id, { separateWindow: true, mode: "edit" });
+                        }, "Facture générée depuis le BL", ["businessDocuments", "deliveryNoteRegistry", "salesInvoices", "dashboard"]);
+                      }}
+                      onRefreshData={() => void loadInitialData()}
+                    />
                   ) : null}
 
                   {showDocumentLookup ? (

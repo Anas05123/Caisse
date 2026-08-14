@@ -1,0 +1,167 @@
+
+  function validateProductForm() {
+    const errors = {};
+    const code = productForm.code.trim();
+    const name = productForm.name.trim();
+    if (!code) {
+      errors.code = "Le code article est obligatoire.";
+    } else if (code.length > 32) {
+      errors.code = "Le code article ne peut pas depasser 32 caracteres.";
+    }
+    if (!name) {
+      errors.name = "La designation est obligatoire.";
+    } else if (name.length < 2) {
+      errors.name = "La designation est trop courte.";
+    }
+    if (!productForm.categoryId) {
+      errors.categoryId = "Veuillez choisir une categorie.";
+    }
+    const purchasePrice = Number(productForm.purchasePrice);
+    const wholesalePrice = Number(productForm.wholesalePrice);
+    const retailPrice = Number(productForm.retailPrice);
+    const reorderPoint = Number(productForm.reorderPoint);
+    const taxRate = Number(productForm.taxRate);
+    if (!Number.isFinite(purchasePrice) || purchasePrice < 0) {
+      errors.purchasePrice = "Le prix d'achat doit etre positif.";
+    }
+    if (!Number.isFinite(wholesalePrice) || wholesalePrice < 0) {
+      errors.wholesalePrice = "Le prix de vente doit etre positif.";
+    }
+    if (!Number.isFinite(retailPrice) || retailPrice < 0) {
+      errors.retailPrice = "Le prix detail doit etre positif.";
+    }
+    if (!Number.isFinite(reorderPoint) || reorderPoint < 0) {
+      errors.reorderPoint = "Le stock minimum doit etre positif.";
+    }
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      errors.taxRate = "La TVA doit etre comprise entre 0 et 100.";
+    }
+    if (Number.isFinite(wholesalePrice) && Number.isFinite(purchasePrice) && wholesalePrice > 0 && purchasePrice > wholesalePrice) {
+      errors.wholesalePrice = "Le prix de vente est inferieur au prix d'achat.";
+    }
+    return errors;
+  }
+
+  async function saveProductForm() {
+    const fieldErrors = validateProductForm();
+    setProductFormErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length > 0) {
+      onError("Veuillez corriger les champs surlignes avant d'enregistrer.");
+      return;
+    }
+    const payload = {
+      ...productForm,
+      code: productForm.code.trim(),
+      name: productForm.name.trim(),
+      barcode: productForm.barcode.trim() || null,
+      description: productForm.description.trim() || null,
+      packagingFormat: productForm.packagingFormat.trim() || null,
+      purchasePrice: Number(productForm.purchasePrice),
+      wholesalePrice: Number(productForm.wholesalePrice),
+      retailPrice: Number(productForm.retailPrice),
+      reorderPoint: Number(productForm.reorderPoint),
+      taxRate: Number(productForm.taxRate)
+    };
+    editingProductId ? await api.updateProduct(editingProductId, payload) : await api.createProduct(payload);
+    closeProductEditor();
+  }
+
+  return (
+    <section className="route-page-shell"><div className={`route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel product-editor-window ${isProductReadOnlyView ? "read-only-editor-window" : ""}`} style={floatingStyle} onMouseDown={onPanelMouseDown}><div className="modal-header floating-window-header" onMouseDown={event => onHeaderMouseDown(event)}><div className="product-header-brand"><span className="product-header-icon"><Icon name="products" /></span><div><p className="eyebrow">Produit</p><h3>{isProductReadOnlyView ? `Fiche article ${productForm.code || ""}` : editingProductId ? `Modif article ${productForm.code || ""}` : "Nv Article"}</h3></div></div><button className="toolbar-icon" type="button" onClick={closeProductEditor}><Icon name="close" /></button></div><div className="record-toolbar"><button className="product-toolbar-action" type="button" title="Nouveau article" onClick={() => openProductEditor()}><Icon name="new" /><span>Nouveau</span></button>{isProductReadOnlyView ? <button className="product-toolbar-action" type="button" title="Modifier article" onClick={() => {
+            if (product) {
+              openProductEditor(product);
+            }
+          }}><Icon name="edit" /><span>Modifier</span></button> : <button className="product-toolbar-save" type="button" title="Enregistrer article" onClick={() => void mutate(() => saveProductForm(), "Article enregistre")}><Icon name="save" /><span>Enregistrer</span></button>}<div className="record-toolbar-title">{isProductReadOnlyView ? "Consultation article" : "Fiche article"}</div><button className="product-more-actions" type="button" title="Plus d'actions"><span>plus d'actions</span><Icon name="chevron-down" /></button></div><div className="product-editor-body">{isProductReadOnlyView ? <div className="read-only-banner">Mode consultation. Utilisez Modifier pour changer cette fiche article.</div> : null}<div className="product-summary-cards"><div className="product-summary-card"><span className="product-summary-icon"><Icon name="products" /></span><span>Code</span><strong>{productForm.code || "—"}</strong></div><div className="product-summary-card"><span className="product-summary-icon"><Icon name="barcode" /></span><span>Code-barres</span><strong>{productForm.barcode || "—"}</strong></div><div className="product-summary-card"><span className="product-summary-icon"><Icon name="payments" /></span><span>Prix Vente</span><strong>{money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div><div className="product-summary-card"><span className="product-summary-icon"><Icon name="tax" /></span><span>TVA</span><strong>{Number(productForm.taxRate || 0)}%</strong></div></div><div className="product-layout"><div className="product-col-main"><div className="product-identity-grid"><label className={`field compact-field product-field-primary ${productFormErrors.code ? "has-error" : ""}`}><span>{"Code "}<em className="required-marker" aria-hidden="true">*</em></span><input value={productForm.code} onChange={event => {
+                    setProductForm({
+                      ...productForm,
+                      code: event.target.value
+                    });
+                    if (productFormErrors.code) setProductFormErrors({
+                      ...productFormErrors,
+                      code: void 0
+                    });
+                  }} />{productFormErrors.code ? <small className="field-error">{productFormErrors.code}</small> : null}</label><label className={`field compact-field product-field-primary field-span-4 ${productFormErrors.name ? "has-error" : ""}`}><span>{"Designation "}<em className="required-marker" aria-hidden="true">*</em></span><input value={productForm.name} onChange={event => {
+                    setProductForm({
+                      ...productForm,
+                      name: event.target.value
+                    });
+                    if (productFormErrors.name) setProductFormErrors({
+                      ...productFormErrors,
+                      name: void 0
+                    });
+                  }} />{productFormErrors.name ? <small className="field-error">{productFormErrors.name}</small> : null}</label><label className="field compact-field"><span>Nature</span><select value="BIEN" onChange={() => void 0}><option value="BIEN">Bien</option><option value="SERVICE">Service</option></select></label><label className={`field compact-field ${productFormErrors.categoryId ? "has-error" : ""}`}><span>{"G. Famille "}<em className="required-marker" aria-hidden="true">*</em></span><select value={productForm.categoryId} onChange={event => {
+                    setProductForm({
+                      ...productForm,
+                      categoryId: event.target.value
+                    });
+                    if (productFormErrors.categoryId) setProductFormErrors({
+                      ...productFormErrors,
+                      categoryId: void 0
+                    });
+                  }}><option value="">Choisir</option>{categories.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select>{productFormErrors.categoryId ? <small className="field-error">{productFormErrors.categoryId}</small> : null}</label><div className="product-readonly-value"><span>Famille</span><strong>{currentEditingProductCategoryName}</strong></div><div className="product-readonly-value"><span>S. Famille</span><strong>-</strong></div><label className="field compact-field"><span>Unite</span><input value={productForm.unitLabel} onChange={event => setProductForm({
+                    ...productForm,
+                    unitLabel: event.target.value
+                  })} /></label><label className="field compact-field"><span>Conditionnement</span><input value={productForm.packagingFormat} onChange={event => setProductForm({
+                    ...productForm,
+                    packagingFormat: event.target.value
+                  })} /></label><label className="field compact-field"><span>Code-barres</span><input value={productForm.barcode} onChange={event => setProductForm({
+                    ...productForm,
+                    barcode: event.target.value
+                  })} /></label><div className="product-readonly-value"><span>Stock depot</span><strong>{currentProductTotalStock}</strong></div><div className="product-readonly-value"><span>Depot par defaut</span><strong>{currentProductDefaultWarehouse}</strong></div><div className="product-readonly-value"><span>Etat</span><strong>{productForm.isActive ? "Actif" : "Inactif"}</strong></div></div><div className="product-tab-strip" role="tablist"><button type="button" className={productTab === "tarifs" ? "active" : ""} onClick={() => setProductTab("tarifs")}><Icon name="tax" /><span>Tarifs</span></button><button type="button" className={productTab === "complement" ? "active" : ""} onClick={() => setProductTab("complement")}><Icon name="add-line" /><span>Complement</span></button><button type="button" className={productTab === "notes" ? "active" : ""} onClick={() => setProductTab("notes")}><Icon name="documents" /><span>Notes</span></button><button type="button" className={productTab === "fournisseurs" ? "active" : ""} onClick={() => setProductTab("fournisseurs")}><Icon name="suppliers" /><span>Fournisseurs</span></button><button type="button" className={productTab === "champs" ? "active" : ""} onClick={() => setProductTab("champs")}><Icon name="edit" /><span>Champs libres</span></button><button type="button" className={productTab === "fichiers" ? "active" : ""} onClick={() => setProductTab("fichiers")}><Icon name="paperclip" /><span>Fichiers</span></button><button type="button" className={productTab === "historique" ? "active" : ""} onClick={() => setProductTab("historique")}><Icon name="history" /><span>Historique</span></button><button type="button" className={productTab === "commentaires" ? "active" : ""} onClick={() => setProductTab("commentaires")}><Icon name="message" /><span>Commentaires</span></button></div><div className="product-tab-content">{productTab === "tarifs" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><div className="product-tarif-workspace"><div className="product-tarif-main"><div className="product-tarif-sections"><div className="product-tarif-section"><h4 className="product-tarif-section-title">Prix d'achat</h4><div className="product-tarif-grid"><label className={`field compact-field ${productFormErrors.purchasePrice ? "has-error" : ""}`}><span>{"Prix A HT "}<em className="required-marker" aria-hidden="true">*</em></span><input type="number" min="0" step="0.001" value={productForm.purchasePrice} onChange={event => {
+                                setProductForm({
+                                  ...productForm,
+                                  purchasePrice: event.target.value
+                                });
+                                if (productFormErrors.purchasePrice) setProductFormErrors({
+                                  ...productFormErrors,
+                                  purchasePrice: void 0
+                                });
+                              }} />{productFormErrors.purchasePrice ? <small className="field-error">{productFormErrors.purchasePrice}</small> : null}</label><label className="field compact-field"><span>Prix A 2 HT</span><input readOnly={true} value="—" title="Non pris en charge" /></label><label className="field compact-field"><span>Prix A 3 HT</span><input readOnly={true} value="—" title="Non pris en charge" /></label><label className="field compact-field"><span>PMP</span><input readOnly={true} value="—" title="Non pris en charge" /></label><label className="field compact-field"><span>Fodec</span><input readOnly={true} value="—" title="Non pris en charge" /></label><label className="field compact-field"><span>TVA Achat (%)</span><input readOnly={true} value={Number(productForm.taxRate || 0)} /></label><label className="field compact-field"><span>Prix A TTC</span><input readOnly={true} value={money(Number(productForm.purchasePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label><label className="field compact-field"><span>Prix A 2 TTC</span><input readOnly={true} value="—" title="Non pris en charge" /></label><label className="field compact-field"><span>Prix A 3 TTC</span><input readOnly={true} value="—" title="Non pris en charge" /></label></div></div><div className="product-tarif-section"><h4 className="product-tarif-section-title">Prix de vente</h4><div className="product-tarif-grid"><label className={`field compact-field ${productFormErrors.wholesalePrice ? "has-error" : ""}`}><span>{"Prix Vente HT (grossiste) "}<em className="required-marker" aria-hidden="true">*</em></span><input type="number" min="0" step="0.001" value={productForm.wholesalePrice} onChange={event => {
+                                setProductForm({
+                                  ...productForm,
+                                  wholesalePrice: event.target.value
+                                });
+                                if (productFormErrors.wholesalePrice) setProductFormErrors({
+                                  ...productFormErrors,
+                                  wholesalePrice: void 0
+                                });
+                              }} />{productFormErrors.wholesalePrice ? <small className="field-error">{productFormErrors.wholesalePrice}</small> : null}</label><label className={`field compact-field ${productFormErrors.retailPrice ? "has-error" : ""}`}><span>Prix Retail (detail)</span><input type="number" min="0" step="0.001" value={productForm.retailPrice} onChange={event => {
+                                setProductForm({
+                                  ...productForm,
+                                  retailPrice: event.target.value
+                                });
+                                if (productFormErrors.retailPrice) setProductFormErrors({
+                                  ...productFormErrors,
+                                  retailPrice: void 0
+                                });
+                              }} />{productFormErrors.retailPrice ? <small className="field-error">{productFormErrors.retailPrice}</small> : null}</label><label className={`field compact-field ${productFormErrors.taxRate ? "has-error" : ""}`}><span>TVA Vente (%)</span><input type="number" min="0" max="100" step="0.01" value={productForm.taxRate} onChange={event => {
+                                setProductForm({
+                                  ...productForm,
+                                  taxRate: event.target.value
+                                });
+                                if (productFormErrors.taxRate) setProductFormErrors({
+                                  ...productFormErrors,
+                                  taxRate: void 0
+                                });
+                              }} />{productFormErrors.taxRate ? <small className="field-error">{productFormErrors.taxRate}</small> : null}</label><label className={`field compact-field ${productFormErrors.reorderPoint ? "has-error" : ""}`}><span>{"Seuil alerte "}<em className="required-marker" aria-hidden="true">*</em></span><input type="number" min="0" step="1" value={productForm.reorderPoint} onChange={event => {
+                                setProductForm({
+                                  ...productForm,
+                                  reorderPoint: event.target.value
+                                });
+                                if (productFormErrors.reorderPoint) setProductFormErrors({
+                                  ...productFormErrors,
+                                  reorderPoint: void 0
+                                });
+                              }} />{productFormErrors.reorderPoint ? <small className="field-error">{productFormErrors.reorderPoint}</small> : null}</label></div></div></div><div className="product-pricing-columns"><div className="product-pricing-column"><h4 className="product-tarif-section-title">Normal (grossiste)</h4><div className="product-pricing-row"><span>Base calcul</span><strong>Prix achat</strong></div><div className="product-pricing-row"><span>Prix achat</span><strong>{money(Number(productForm.purchasePrice || 0))}</strong></div><div className="product-pricing-row"><span>Marge %</span><strong>{Number(productForm.wholesalePrice || 0) > 0 ? `${Math.max((Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.wholesalePrice || 1), 1) * 100, 0).toFixed(2)} %` : "0 %"}</strong></div><div className="product-pricing-row"><span>Marge</span><strong>{money(Math.max(Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0), 0))}</strong></div><div className="product-pricing-row"><span>Prix V.H</span><strong>{money(Number(productForm.wholesalePrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix Vente</span><strong>{money(Number(productForm.wholesalePrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix V TTC</span><strong>{money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div></div><div className="product-pricing-column"><h4 className="product-tarif-section-title">Revendeur (detail)</h4><div className="product-pricing-row"><span>Base calcul</span><strong>Prix achat</strong></div><div className="product-pricing-row"><span>Prix achat</span><strong>{money(Number(productForm.purchasePrice || 0))}</strong></div><div className="product-pricing-row"><span>Marge %</span><strong>{Number(productForm.retailPrice || 0) > 0 ? `${Math.max((Number(productForm.retailPrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.retailPrice || 1), 1) * 100, 0).toFixed(2)} %` : "0 %"}</strong></div><div className="product-pricing-row"><span>Marge</span><strong>{money(Math.max(Number(productForm.retailPrice || 0) - Number(productForm.purchasePrice || 0), 0))}</strong></div><div className="product-pricing-row"><span>Prix V.H</span><strong>{money(Number(productForm.retailPrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix Vente</span><strong>{money(Number(productForm.retailPrice || 0))}</strong></div><div className="product-pricing-row"><span>Prix V TTC</span><strong>{money(Number(productForm.retailPrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))}</strong></div></div></div></div><div className="product-remise-side"><div className="product-remise-block"><h4 className="product-tarif-section-title">Remise achat</h4><label className="field compact-field"><span>Mode</span><select value={productRemiseAchatMode} onChange={event => setProductRemiseAchatMode(event.target.value)}><option value="prix_fixe">Prix fixe</option><option value="taux_plafond">Taux plafond</option><option value="grille">Grille de remise</option><option value="par_fournisseur">Par fournisseur</option></select></label>{productRemiseAchatMode === "prix_fixe" ? <label className="field compact-field"><span>Prix fixe (DT)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseAchatMode === "taux_plafond" ? <label className="field compact-field"><span>Taux plafond (%)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseAchatMode === "grille" ? <p className="product-card-empty">Grille de remise non configuree.</p> : null}{productRemiseAchatMode === "par_fournisseur" ? <p className="product-card-empty">Remise par fournisseur non configuree.</p> : null}<p className="product-note-meta">Non persistee dans la base actuelle.</p></div><div className="product-remise-block"><h4 className="product-tarif-section-title">Remise vente</h4><label className="field compact-field"><span>Mode</span><select value={productRemiseVenteMode} onChange={event => setProductRemiseVenteMode(event.target.value)}><option value="prix_fixe">Prix fixe</option><option value="taux_plafond">Taux plafond</option><option value="grille">Grille de remise</option><option value="par_client">Par client</option></select></label>{productRemiseVenteMode === "prix_fixe" ? <label className="field compact-field"><span>Prix fixe (DT)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseVenteMode === "taux_plafond" ? <label className="field compact-field"><span>Taux plafond (%)</span><input value="" onChange={() => void 0} placeholder="Non configure" /></label> : null}{productRemiseVenteMode === "grille" ? <p className="product-card-empty">Grille de remise non configuree.</p> : null}{productRemiseVenteMode === "par_client" ? <p className="product-card-empty">Remise par client non configuree.</p> : null}<p className="product-note-meta">Non persistee dans la base actuelle.</p></div></div></div></fieldset> : null}{productTab === "complement" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><div className="product-complement-grid"><label className="field compact-field"><span>Marque</span><input value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label><label className="field compact-field"><span>Pays d'origine</span><input value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label><label className="field compact-field"><span>Code douane</span><input value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label><label className="field compact-field"><span>Poids (KG)</span><input type="number" min="0" step="0.001" value="" onChange={() => void 0} placeholder="Non sauvegarde" /></label></div><p className="product-note-meta">Champs non persistes dans la base actuelle.</p></fieldset> : null}{productTab === "notes" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><label className="field compact-field product-notes-panel"><span>Description / notes</span><textarea rows={3} value={productForm.description} onChange={event => setProductForm({
+                      ...productForm,
+                      description: event.target.value
+                    })} /></label>{currentEditingProduct ? <p className="product-note-meta">{"Cree le "}{new Date(currentEditingProduct.createdAt).toLocaleDateString("fr-FR")}{currentEditingProduct.updatedAt ? ` - Modifie le ${new Date(currentEditingProduct.updatedAt).toLocaleDateString("fr-FR")}` : ""}</p> : null}</fieldset> : null}{productTab === "fournisseurs" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>{suppliers.length > 0 ? <Fragment><ul className="product-supplier-list">{suppliers.slice(0, 10).map(item => <li key={item.id}><span className="product-supplier-name">{item.name}</span><span className="product-supplier-ref">{item.code || "-"}</span></li>)}</ul>{suppliers.length > 10 ? <p className="product-note-meta">{"… et "}{suppliers.length - 10}{" autres fournisseurs."}</p> : null}</Fragment> : <p className="product-card-empty">Aucun fournisseur lie a cet article.</p>}</fieldset> : null}{productTab === "champs" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><div className="product-champs-grid"><div className="product-champ-row"><span>Couleur</span><strong>—</strong></div><div className="product-champ-row"><span>Capacite</span><strong>—</strong></div><div className="product-champ-row"><span>Materiau</span><strong>—</strong></div><div className="product-champ-row"><span>Norme</span><strong>—</strong></div></div><p className="product-note-meta">Champs libres non persistes dans la base actuelle.</p></fieldset> : null}{productTab === "fichiers" ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><p className="product-card-empty">Aucun fichier joint.</p><button className="product-add-file" type="button" title="Ajout de fichier bientot disponible">+ Ajouter un fichier</button></fieldset> : null}{productTab === "historique" ? currentEditingProduct ? <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}><ul className="product-history-list"><li><span className="product-history-action">Article cree</span><span className="product-history-value">{currentEditingProduct.code || "-"}</span><span className="product-history-meta">{new Date(currentEditingProduct.createdAt).toLocaleString("fr-FR")}</span></li>{currentEditingProduct.updatedAt && new Date(currentEditingProduct.updatedAt).getTime() !== new Date(currentEditingProduct.createdAt).getTime() ? <li><span className="product-history-action">Article modifie</span><span className="product-history-value">{currentEditingProduct.code || "-"}</span><span className="product-history-meta">{new Date(currentEditingProduct.updatedAt).toLocaleString("fr-FR")}</span></li> : null}</ul><p className="product-note-meta">Historique detaille non disponible dans la base actuelle.</p></fieldset> : <div className="product-tab-empty">Nouvel article - aucun historique.</div> : null}{productTab === "commentaires" ? <div className="product-tab-empty">Aucun commentaire.</div> : null}</div></div><div className="product-col-right"><div className="product-side-card product-barcode-card"><span className="product-card-title">Code-barres</span><div className="product-barcode-graphic" aria-hidden="true" /><span className="product-barcode-number">{productForm.barcode || "-"}</span></div><div className="product-side-card product-image-card"><span className="product-card-title">Image produit</span><div className="product-image-placeholder">{productForm.code ? productForm.code.slice(0, 6) : "ARTICLE"}</div></div><div className="product-side-card product-stock-card"><span className="product-card-title">Informations stock</span><div className="product-side-row"><span>Stock depot</span><strong>{currentProductTotalStock}</strong></div><div className="product-side-row"><span>Reserve</span><strong>{currentProductReserved}</strong></div><div className="product-side-row"><span>Disponible</span><strong>{currentProductAvailable}</strong></div><div className="product-side-row"><span>TVA Achat</span><strong>{productForm.taxRate || 0}%</strong></div></div><div className="product-side-card product-classification-card"><span className="product-card-title">Classification</span><div className="product-side-row"><span>G. Famille</span><strong>{currentEditingProductCategoryName}</strong></div><div className="product-side-row"><span>Famille</span><strong>{currentEditingProductCategoryName}</strong></div><div className="product-side-row"><span>S. Famille</span><strong>-</strong></div><label className="checkbox-field compact-checkbox"><input type="checkbox" checked={!productForm.isActive} onChange={event => setProductForm({
+                    ...productForm,
+                    isActive: !event.target.checked
+                  })} /><span>Bloque</span></label></div></div></div><div className="form-actions"><button className="button secondary" type="button" onClick={closeProductEditor}>Fermer</button>{isProductReadOnlyView ? <button className="product-save-big" type="button" onClick={() => {
+              if (product) {
+                openProductEditor(product);
+              }
+            }}>Modifier</button> : <button className="product-save-big" type="button" onClick={() => void mutate(() => saveProductForm(), "Article enregistre")}>Enregistrer</button>}</div></div></div></section>
+  );
+}

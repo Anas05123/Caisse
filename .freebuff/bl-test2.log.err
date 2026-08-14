@@ -1,0 +1,12 @@
+[19656:0813/161537.077:ERROR:tcp_socket_win.cc(458)] bind() returned an error: Only one usage of each socket address (protocol/network address/port) is normally permitted. (0x2740)
+[19656:0813/161537.081:ERROR:devtools_http_handler.cc(313)] Cannot start http server for devtools.
+[19656:0813/161537.145:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[19656:0813/161537.145:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[19656:0813/161537.145:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[19656:0813/161537.150:ERROR:disk_cache.cc(216)] Unable to create cache
+[19656:0813/161537.151:ERROR:gpu_disk_cache.cc(711)] Gpu Cache Creation failed: -2
+[19656:0813/161537.151:ERROR:disk_cache.cc(216)] Unable to create cache
+[19656:0813/161537.151:ERROR:gpu_disk_cache.cc(711)] Gpu Cache Creation failed: -2
+[19656:0813/161537.152:ERROR:disk_cache.cc(216)] Unable to create cache
+[19656:0813/161537.152:ERROR:gpu_disk_cache.cc(711)] Gpu Cache Creation failed: -2
+(electron) 'console-message' arguments are deprecated and will be removed. Please use Event<WebContentsConsoleMessageEventParams> object instead.

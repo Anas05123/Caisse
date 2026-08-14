@@ -1,0 +1,415 @@
+[BABEL] Note: The code generator has deoptimised the styling of C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx as it exceeds the max of 500KB.
+[2m11:50:37 PM[22m [31m[1m[vite][22m[39m [31mInternal server error: C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx: Expected corresponding JSX closing tag for <>. (7202:26)
+
+[0m [90m 7200 |[31m [32m                              <p className="bl-lines-warning">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p>[31m
+ [90m 7201 |[31m [32m                            ) : null}[31m
+[31m[1m>[22m[31m[90m 7202 |[31m [32m                          </section>[31m
+ [90m      |[31m                           [31m[1m^[22m[31m
+ [90m 7203 |[31m [32m                        </section>[31m
+ [90m 7204 |[31m [32m                      </>[31m
+ [90m 7205 |[31m [32m) : ([31m[0m[39m
+  Plugin: [35mvite:react-babel[39m
+  File: [36mC:/Users/Anas/Desktop/All folders without exception/ALL ASSETS/Application for caisse/apps/web/src/App.tsx[39m:7202:26
+[33m  7285|                                      <label className="field compact-field">
+  7286|                                        <span>Date</span>
+  7287|                                        <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
+     |                                                                                     ^
+  7288|                                        <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
+  7289|                                      </label>[39m
+      at constructor (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:365:19)
+      at TypeScriptParserMixin.raise (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6599:19)
+      at TypeScriptParserMixin.jsxParseElementAt (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4720:14)
+      at TypeScriptParserMixin.jsxParseElement (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4749:17)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4759:19)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:39
+      at TypeScriptParserMixin.tryParse (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6907:20)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:18)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10891:30)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9603:18)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10885:17)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+[2m11:50:37 PM[22m [31m[1m[vite][22m[39m [31mInternal server error: C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx: Expected corresponding JSX closing tag for <>. (7202:26)
+
+[0m [90m 7200 |[31m [32m                              <p className="bl-lines-warning">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p>[31m
+ [90m 7201 |[31m [32m                            ) : null}[31m
+[31m[1m>[22m[31m[90m 7202 |[31m [32m                          </section>[31m
+ [90m      |[31m                           [31m[1m^[22m[31m
+ [90m 7203 |[31m [32m                        </section>[31m
+ [90m 7204 |[31m [32m                      </>[31m
+ [90m 7205 |[31m [32m) : ([31m[0m[39m
+  Plugin: [35mvite:react-babel[39m
+  File: [36mC:/Users/Anas/Desktop/All folders without exception/ALL ASSETS/Application for caisse/apps/web/src/App.tsx[39m:7202:26
+[33m  7285|                                      <label className="field compact-field">
+  7286|                                        <span>Date</span>
+  7287|                                        <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
+     |                                                                                     ^
+  7288|                                        <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
+  7289|                                      </label>[39m
+      at constructor (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:365:19)
+      at TypeScriptParserMixin.raise (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6599:19)
+      at TypeScriptParserMixin.jsxParseElementAt (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4720:14)
+      at TypeScriptParserMixin.jsxParseElement (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4749:17)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4759:19)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:39
+      at TypeScriptParserMixin.tryParse (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6907:20)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:18)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10891:30)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9603:18)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10885:17)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+[2m11:50:37 PM[22m [31m[1m[vite][22m[39m [31mInternal server error: C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx: Expected corresponding JSX closing tag for <>. (7202:26)
+
+[0m [90m 7200 |[31m [32m                              <p className="bl-lines-warning">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p>[31m
+ [90m 7201 |[31m [32m                            ) : null}[31m
+[31m[1m>[22m[31m[90m 7202 |[31m [32m                          </section>[31m
+ [90m      |[31m                           [31m[1m^[22m[31m
+ [90m 7203 |[31m [32m                        </section>[31m
+ [90m 7204 |[31m [32m                      </>[31m
+ [90m 7205 |[31m [32m) : ([31m[0m[39m
+  Plugin: [35mvite:react-babel[39m
+  File: [36mC:/Users/Anas/Desktop/All folders without exception/ALL ASSETS/Application for caisse/apps/web/src/App.tsx[39m:7202:26
+[33m  7285|                                      <label className="field compact-field">
+  7286|                                        <span>Date</span>
+  7287|                                        <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
+     |                                                                                     ^
+  7288|                                        <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
+  7289|                                      </label>[39m
+      at constructor (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:365:19)
+      at TypeScriptParserMixin.raise (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6599:19)
+      at TypeScriptParserMixin.jsxParseElementAt (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4720:14)
+      at TypeScriptParserMixin.jsxParseElement (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4749:17)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4759:19)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:39
+      at TypeScriptParserMixin.tryParse (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6907:20)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:18)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10891:30)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9603:18)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10885:17)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+[2m11:50:37 PM[22m [31m[1m[vite][22m[39m [31mInternal server error: C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx: Expected corresponding JSX closing tag for <>. (7202:26)
+
+[0m [90m 7200 |[31m [32m                              <p className="bl-lines-warning">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p>[31m
+ [90m 7201 |[31m [32m                            ) : null}[31m
+[31m[1m>[22m[31m[90m 7202 |[31m [32m                          </section>[31m
+ [90m      |[31m                           [31m[1m^[22m[31m
+ [90m 7203 |[31m [32m                        </section>[31m
+ [90m 7204 |[31m [32m                      </>[31m
+ [90m 7205 |[31m [32m) : ([31m[0m[39m
+  Plugin: [35mvite:react-babel[39m
+  File: [36mC:/Users/Anas/Desktop/All folders without exception/ALL ASSETS/Application for caisse/apps/web/src/App.tsx[39m:7202:26
+[33m  7285|                                      <label className="field compact-field">
+  7286|                                        <span>Date</span>
+  7287|                                        <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
+     |                                                                                     ^
+  7288|                                        <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
+  7289|                                      </label>[39m
+      at constructor (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:365:19)
+      at TypeScriptParserMixin.raise (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6599:19)
+      at TypeScriptParserMixin.jsxParseElementAt (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4720:14)
+      at TypeScriptParserMixin.jsxParseElement (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4749:17)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4759:19)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:39
+      at TypeScriptParserMixin.tryParse (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6907:20)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:18)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10891:30)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9603:18)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10885:17)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+[2m11:50:37 PM[22m [31m[1m[vite][22m[39m [31mInternal server error: C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx: Expected corresponding JSX closing tag for <>. (7202:26)
+
+[0m [90m 7200 |[31m [32m                              <p className="bl-lines-warning">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p>[31m
+ [90m 7201 |[31m [32m                            ) : null}[31m
+[31m[1m>[22m[31m[90m 7202 |[31m [32m                          </section>[31m
+ [90m      |[31m                           [31m[1m^[22m[31m
+ [90m 7203 |[31m [32m                        </section>[31m
+ [90m 7204 |[31m [32m                      </>[31m
+ [90m 7205 |[31m [32m) : ([31m[0m[39m
+  Plugin: [35mvite:react-babel[39m
+  File: [36mC:/Users/Anas/Desktop/All folders without exception/ALL ASSETS/Application for caisse/apps/web/src/App.tsx[39m:7202:26
+[33m  7285|                                      <label className="field compact-field">
+  7286|                                        <span>Date</span>
+  7287|                                        <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
+     |                                                                                     ^
+  7288|                                        <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
+  7289|                                      </label>[39m
+      at constructor (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:365:19)
+      at TypeScriptParserMixin.raise (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6599:19)
+      at TypeScriptParserMixin.jsxParseElementAt (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4720:14)
+      at TypeScriptParserMixin.jsxParseElement (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4749:17)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4759:19)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:39
+      at TypeScriptParserMixin.tryParse (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6907:20)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:18)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10891:30)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9603:18)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10885:17)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+[2m11:50:37 PM[22m [31m[1m[vite][22m[39m [31mInternal server error: C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx: Expected corresponding JSX closing tag for <>. (7202:26)
+
+[0m [90m 7200 |[31m [32m                              <p className="bl-lines-warning">Stock insuffisant dans le depot selectionne. Validation bloquee tant que les quantites depassent le stock disponible.</p>[31m
+ [90m 7201 |[31m [32m                            ) : null}[31m
+[31m[1m>[22m[31m[90m 7202 |[31m [32m                          </section>[31m
+ [90m      |[31m                           [31m[1m^[22m[31m
+ [90m 7203 |[31m [32m                        </section>[31m
+ [90m 7204 |[31m [32m                      </>[31m
+ [90m 7205 |[31m [32m) : ([31m[0m[39m
+  Plugin: [35mvite:react-babel[39m
+  File: [36mC:/Users/Anas/Desktop/All folders without exception/ALL ASSETS/Application for caisse/apps/web/src/App.tsx[39m:7202:26
+[33m  7285|                                      <label className="field compact-field">
+  7286|                                        <span>Date</span>
+  7287|                                        <input lang="fr-TN" disabled={documentEntryLocked} type="date" value={documentForm.issueDate} onChange={(event) => setDocumentForm({ ...documentForm, issueDate: event.target.value })} />
+     |                                                                                     ^
+  7288|                                        <small className="field-help">{formatBusinessDate(documentForm.issueDate)}</small>
+  7289|                                      </label>[39m
+      at constructor (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:365:19)
+      at TypeScriptParserMixin.raise (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6599:19)
+      at TypeScriptParserMixin.jsxParseElementAt (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4720:14)
+      at TypeScriptParserMixin.jsxParseElement (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4749:17)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4759:19)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:39
+      at TypeScriptParserMixin.tryParse (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:6907:20)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9775:18)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9837:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10899:61)
+      at TypeScriptParserMixin.parseExprOps (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10904:23)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10881:23)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10891:30)
+      at TypeScriptParserMixin.parseConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9603:18)
+      at TypeScriptParserMixin.parseMaybeConditional (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10885:17)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10831:21)
+      at TypeScriptParserMixin.parseMaybeAssign (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:9786:20)
+      at C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:39
+      at TypeScriptParserMixin.allowInAnd (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12426:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:10800:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:12493:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11675:28)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11331:23)
+      at TypeScriptParserMixin.parseExprAtom (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:4764:20)
+      at TypeScriptParserMixin.parseExprSubscripts (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11081:23)
+      at TypeScriptParserMixin.parseUpdate (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11066:21)
+      at TypeScriptParserMixin.parseMaybeUnary (C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\node_modules\@babel\parser\lib\index.js:11046:23)
+[BABEL] Note: The code generator has deoptimised the styling of C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx as it exceeds the max of 500KB.
+[BABEL] Note: The code generator has deoptimised the styling of C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx as it exceeds the max of 500KB.
+[BABEL] Note: The code generator has deoptimised the styling of C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx as it exceeds the max of 500KB.
+[BABEL] Note: The code generator has deoptimised the styling of C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx as it exceeds the max of 500KB.
+[BABEL] Note: The code generator has deoptimised the styling of C:\Users\Anas\Desktop\All folders without exception\ALL ASSETS\Application for caisse\apps\web\src\App.tsx as it exceeds the max of 500KB.
+npm error Lifecycle script `dev` failed with error:
+npm error code 1
+npm error path C:\Users\Anas\Desktop\ALL ASSETS\Application for caisse\apps\web
+npm error workspace web@0.1.0
+npm error location C:\Users\Anas\Desktop\ALL ASSETS\Application for caisse\apps\web
+npm error command failed
+npm error command C:\WINDOWS\system32\cmd.exe /d /s /c vite --host 0.0.0.0

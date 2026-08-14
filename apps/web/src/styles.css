@@ -3536,20 +3536,72 @@ th {
 }
 
 /* Final desktop ERP shell overrides: blue/cyan dashboard, standalone-friendly sections, fast paginated registries. */
-.app-shell {
+.app-shell:not(.standalone-app-shell) {
+  display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
   gap: 12px;
   padding: 12px;
   background: #eef5ff;
 }
 
-.app-shell.sidebar-is-collapsed {
+.app-shell.sidebar-is-collapsed:not(.standalone-app-shell) {
   grid-template-columns: 90px minmax(0, 1fr);
 }
 
-.standalone-app-shell {
-  grid-template-columns: 1fr;
-  padding: 0;
+.standalone-app-shell,
+.app-shell.standalone-app-shell {
+  display: block !important;
+  grid-template-columns: 1fr !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
+  min-height: 100vh;
+  background: #eceef2;
+}
+
+.standalone-app-shell .workspace,
+.app-shell.standalone-app-shell .workspace {
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.standalone-app-shell .window-stage,
+.app-shell.standalone-app-shell .window-stage {
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+.standalone-app-shell .window-shell,
+.app-shell.standalone-app-shell .window-shell {
+  border-radius: 0 !important;
+  width: 100% !important;
+  min-height: 100vh !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.standalone-app-shell .window-body,
+.app-shell.standalone-app-shell .window-body {
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.standalone-app-shell .section-overview,
+.app-shell.standalone-app-shell .section-overview {
+  padding: 12px 16px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.standalone-app-shell .table-panel,
+.app-shell.standalone-app-shell .table-panel {
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 .sidebar {
@@ -4177,12 +4229,22 @@ th {
 }
 
 @media (max-width: 1320px) {
-  .app-shell,
-  .app-shell.sidebar-is-collapsed {
+  .app-shell:not(.standalone-app-shell),
+  .app-shell.sidebar-is-collapsed:not(.standalone-app-shell) {
     grid-template-columns: 74px minmax(0, 1fr);
     gap: 0;
     padding: 0;
     margin: 0;
+  }
+
+  .standalone-app-shell,
+  .app-shell.standalone-app-shell {
+    display: block !important;
+    grid-template-columns: 1fr !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
   }
 
   .sidebar,
@@ -5642,3 +5704,85 @@ th {
 }
 
 
+:root{
+  --blue:#0d63d9;
+  --blue-700:#0a4eae;
+  --blue-900:#0c2f66;
+  --blue-soft:#edf5ff;
+  --green:#16a34a;
+  --green-700:#13863e;
+  --amber:#f59e0b;
+  --red:#e53935;
+  --ink:#102342;
+  --muted:#6a7b96;
+  --line:#d9e3ef;
+  --line-strong:#c8d6e6;
+  --surface:#ffffff;
+  --surface-2:#f7faff;
+  --canvas:#eef3f8;
+  --radius:8px;
+  --shadow:0 18px 50px rgba(31,55,89,.14);
+  --font:"Aptos","Segoe UI Variable Text","Segoe UI",Tahoma,sans-serif;
+}
+/* BL layout managed in bon-de-livraison.css */
+.bl-auth{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:4px 14px;background:linear-gradient(180deg,#fff8ec,#fff3dd);border-bottom:1px solid #f0d9a8;color:#8a5a00;font-size:12px}
+.bl-auth--ok{background:linear-gradient(180deg,#f0fbf3,#e4f6ea);border-bottom:1px solid #c2e8cd;color:#156b32}
+.bl-auth-status{display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}
+.bl-auth-status svg{width:15px;height:15px}
+.bl-auth-status strong{color:#0f7a33}
+.bl-auth-lock{display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap}
+.bl-auth-lock svg{width:15px;height:15px}
+.bl-auth-controls{display:flex;align-items:center;gap:7px}
+.bl-auth-controls select,.bl-auth-controls input{height:30px;border:1px solid #e3cba0;border-radius:5px;background:#fff;padding:0 8px;font-size:12px;outline:none;color:var(--ink)}
+.bl-auth-controls select:focus,.bl-auth-controls input:focus{border-color:#d9a94f;box-shadow:0 0 0 2px rgba(217,169,79,.15)}
+.btn--auth{height:30px;padding:0 12px;border:1px solid #d9a94f;background:linear-gradient(#ffb548,#f59e0b);color:#5b3a00;border-radius:6px;font-weight:800;box-shadow:0 1px 2px rgba(197,142,18,.25)}
+.btn--auth:hover{background:linear-gradient(#ffc265,#f5a525)}
+.btn--auth:disabled{opacity:.55;cursor:not-allowed}
+
+/* ===== BL vertical-fit corrections (cards, finance, summary) ===== */
+.card{padding:9px 11px}
+.card h2{margin:0 0 6px}
+.card .field-label,.card label>span{margin-bottom:2px}
+.input-actions{margin-bottom:4px}
+.client-card>select{margin-bottom:4px}
+.client-meta{margin-top:4px}
+.stats{margin-top:5px}
+.stats>div{padding:6px 8px}
+.stats strong{margin-top:2px}
+.credit-warning{margin-top:5px;padding:4px 7px}
+.vat-panel th{padding:0 6px;height:22px}
+.vat-panel td{padding:0 6px;height:29px}
+.vat-panel .calc{margin-top:6px}
+.calc select{height:24px}
+.metric-group{gap:4px}
+.metric-group input{height:25px}
+.transform-card{gap:5px;padding:8px 10px}
+.truck-chip{width:32px;height:32px}
+.truck-chip svg{width:18px;height:18px}
+.invoice-line input,.remise-line input{height:24px}
+.finance{padding:8px 12px}
+.summary{height:40px}
+
+/* ===== BL final compaction ===== */
+.card{padding:8px 11px}
+.card h2{margin:0 0 5px}
+.card .field-label,.card label>span{margin-bottom:1px}
+.input-actions{margin-bottom:3px}
+.client-card>select{margin-bottom:3px}
+.stats>div{padding:5px 8px}
+.stats strong{margin-top:1px}
+.credit-warning{margin-top:4px;padding:3px 7px}
+.metric-group{gap:3px}
+.metric-group input{height:24px}
+.metric-group label{min-height:24px}
+.transform-card{gap:4px}
+.vat-panel td{height:28px}
+.summary{height:38px}
+
+.tab-pane-content{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;padding:8px;background:#fbfdff;border:1px solid #d9e3ef;border-radius:7px;height:100%;overflow-y:auto}
+.tab-pane-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;font-size:11px}
+.tab-pane-grid div{padding:6px 10px;background:#fff;border:1px solid #e2eaf4;border-radius:5px}
+.tab-pane-grid strong{color:#0d5fd3;margin-right:4px}
+.tab-mini-table{width:100%;border-collapse:collapse;font-size:11px}
+.tab-mini-table th,.tab-mini-table td{border:1px solid #dbe5f1;padding:5px 8px;text-align:left}
+.tab-mini-table th{background:#eef4fb;color:#0d5fd3;font-weight:700}

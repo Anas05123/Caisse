@@ -1,0 +1,141 @@
+                        <div className="product-tab-strip" role="tablist">
+                          <button type="button" className={productTab === "tarifs" ? "active" : ""} onClick={() => setProductTab("tarifs")}>Tarifs</button>
+                          <button type="button" className={productTab === "complement" ? "active" : ""} onClick={() => setProductTab("complement")}>Complement</button>
+                          <button type="button" className={productTab === "notes" ? "active" : ""} onClick={() => setProductTab("notes")}>Notes</button>
+                          <button type="button" className={productTab === "fournisseurs" ? "active" : ""} onClick={() => setProductTab("fournisseurs")}>Fournisseurs</button>
+                          <button type="button" className={productTab === "champs" ? "active" : ""} onClick={() => setProductTab("champs")}>Champs libres</button>
+                          <button type="button" className={productTab === "fichiers" ? "active" : ""} onClick={() => setProductTab("fichiers")}>Fichiers</button>
+                          <button type="button" className={productTab === "historique" ? "active" : ""} onClick={() => setProductTab("historique")}>Historique</button>
+                          <button type="button" className={productTab === "commentaires" ? "active" : ""} onClick={() => setProductTab("commentaires")}>Commentaires</button>
+                        </div>
+                        <div className="product-tab-content">
+                          {productTab === "tarifs" ? (
+                            <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
+                              <div className="product-tarif-grid">
+                                <label className={`field compact-field ${productFormErrors.purchasePrice ? "has-error" : ""}`}>
+                                  <span>Prix Achat HT <em className="required-marker" aria-hidden="true">*</em></span>
+                                  <input type="number" min="0" step="0.001" value={productForm.purchasePrice} onChange={(event) => { setProductForm({ ...productForm, purchasePrice: event.target.value }); if (productFormErrors.purchasePrice) setProductFormErrors({ ...productFormErrors, purchasePrice: undefined }); }} />
+                                  {productFormErrors.purchasePrice ? <small className="field-error">{productFormErrors.purchasePrice}</small> : null}
+                                </label>
+                                <label className={`field compact-field ${productFormErrors.wholesalePrice ? "has-error" : ""}`}>
+                                  <span>Prix Vente HT <em className="required-marker" aria-hidden="true">*</em></span>
+                                  <input type="number" min="0" step="0.001" value={productForm.wholesalePrice} onChange={(event) => { setProductForm({ ...productForm, wholesalePrice: event.target.value }); if (productFormErrors.wholesalePrice) setProductFormErrors({ ...productFormErrors, wholesalePrice: undefined }); }} />
+                                  {productFormErrors.wholesalePrice ? <small className="field-error">{productFormErrors.wholesalePrice}</small> : null}
+                                </label>
+                                <label className={`field compact-field ${productFormErrors.retailPrice ? "has-error" : ""}`}>
+                                  <span>Prix Retail</span>
+                                  <input type="number" min="0" step="0.001" value={productForm.retailPrice} onChange={(event) => { setProductForm({ ...productForm, retailPrice: event.target.value }); if (productFormErrors.retailPrice) setProductFormErrors({ ...productFormErrors, retailPrice: undefined }); }} />
+                                  {productFormErrors.retailPrice ? <small className="field-error">{productFormErrors.retailPrice}</small> : null}
+                                </label>
+                                <label className={`field compact-field ${productFormErrors.taxRate ? "has-error" : ""}`}>
+                                  <span>TVA Vente (%)</span>
+                                  <input type="number" min="0" max="100" step="0.01" value={productForm.taxRate} onChange={(event) => { setProductForm({ ...productForm, taxRate: event.target.value }); if (productFormErrors.taxRate) setProductFormErrors({ ...productFormErrors, taxRate: undefined }); }} />
+                                  {productFormErrors.taxRate ? <small className="field-error">{productFormErrors.taxRate}</small> : null}
+                                </label>
+                                <label className={`field compact-field ${productFormErrors.reorderPoint ? "has-error" : ""}`}>
+                                  <span>Seuil alerte <em className="required-marker" aria-hidden="true">*</em></span>
+                                  <input type="number" min="0" step="1" value={productForm.reorderPoint} onChange={(event) => { setProductForm({ ...productForm, reorderPoint: event.target.value }); if (productFormErrors.reorderPoint) setProductFormErrors({ ...productFormErrors, reorderPoint: undefined }); }} />
+                                  {productFormErrors.reorderPoint ? <small className="field-error">{productFormErrors.reorderPoint}</small> : null}
+                                </label>
+                                <label className="field compact-field"><span>Prix Achat TTC</span><input readOnly value={money(Number(productForm.purchasePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label>
+                                <label className="field compact-field"><span>Prix Vente TTC</span><input readOnly value={money(Number(productForm.wholesalePrice || 0) * (1 + Number(productForm.taxRate || 0) / 100))} /></label>
+                                <label className="field compact-field"><span>Marge approx.</span><input readOnly value={Number(productForm.wholesalePrice || 0) > 0 ? `${Math.max((((Number(productForm.wholesalePrice || 0) - Number(productForm.purchasePrice || 0)) / Math.max(Number(productForm.wholesalePrice || 1), 1)) * 100), 0).toFixed(2)} %` : "0 %"} /></label>
+                              </div>
+                            </fieldset>
+                          ) : null}
+                          {productTab === "complement" ? (
+                            <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
+                              <div className="product-complement-grid">
+                                <label className="field compact-field"><span>Pays origine</span><input value="" onChange={() => undefined} /></label>
+                                <label className="field compact-field"><span>Poids (KG)</span><input type="number" min="0" step="0.001" value="" onChange={() => undefined} /></label>
+                                <label className="field compact-field"><span>Code douane</span><input value="" onChange={() => undefined} /></label>
+                              </div>
+                            </fieldset>
+                          ) : null}
+                          {productTab === "notes" ? (
+                            <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
+                              <label className="field compact-field product-notes-panel"><span>Description / notes</span><textarea rows={3} value={productForm.description} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} /></label>
+                              {currentEditingProduct ? <p className="product-note-meta">Modifie le {new Date(currentEditingProduct.createdAt).toLocaleDateString("fr-FR")}</p> : null}
+                            </fieldset>
+                          ) : null}
+                          {productTab === "fournisseurs" ? (
+                            <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
+                              {suppliers.length > 0 ? (
+                                <ul className="product-supplier-list">
+                                  {suppliers.map((item) => <li key={item.id}><span className="product-supplier-name">{item.name}</span><span className="product-supplier-ref">{item.code || "-"}</span></li>)}
+                                </ul>
+                              ) : (
+                                <p className="product-card-empty">Aucun fournisseur lie a cet article.</p>
+                              )}
+                            </fieldset>
+                          ) : null}
+                          {productTab === "champs" ? (
+                            <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
+                              <div className="product-complement-grid">
+                                <label className="field compact-field"><span>Capacite (feuilles)</span><input value="" onChange={() => undefined} /></label>
+                                <label className="field compact-field"><span>Materiau</span><input value="" onChange={() => undefined} /></label>
+                              </div>
+                            </fieldset>
+                          ) : null}
+                          {productTab === "fichiers" ? (
+                            <fieldset className="editor-fieldset" disabled={isProductReadOnlyView}>
+                              <p className="product-card-empty">Aucun fichier joint.</p>
+                              <button className="product-add-file" type="button" title="Ajout de fichier bientot disponible">+ Ajouter un fichier</button>
+                            </fieldset>
+                          ) : null}
+                          {productTab === "historique" ? (
+                            <div className="product-tab-empty">Aucun historique pour cet article.</div>
+                          ) : null}
+                          {productTab === "commentaires" ? (
+                            <div className="product-tab-empty">Aucun commentaire.</div>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="product-col-right">
+                        <div className="product-side-card product-barcode-card">
+                          <span className="product-card-title">Code-barres</span>
+                          <div className="product-barcode-graphic" aria-hidden="true" />
+                          <span className="product-barcode-number">{productForm.barcode || "-"}</span>
+                        </div>
+                        <div className="product-side-card product-image-card">
+                          <span className="product-card-title">Image produit</span>
+                          <div className="product-image-placeholder">{productForm.code ? productForm.code.slice(0, 6) : "ARTICLE"}</div>
+                        </div>
+                        <div className="product-side-card product-stock-card">
+                          <span className="product-card-title">Informations stock</span>
+                          <div className="product-side-row"><span>Stock depot</span><strong>{currentProductTotalStock}</strong></div>
+                          <div className="product-side-row"><span>Reserve</span><strong>{currentProductReserved}</strong></div>
+                          <div className="product-side-row"><span>Disponible</span><strong>{currentProductAvailable}</strong></div>
+                          <div className="product-side-row"><span>TVA Achat</span><strong>{productForm.taxRate || 0}%</strong></div>
+                        </div>
+                        <div className="product-side-card product-classification-card">
+                          <span className="product-card-title">Classification</span>
+                          <div className="product-side-row"><span>G. Famille</span><strong>{currentEditingProductCategoryName}</strong></div>
+                          <div className="product-side-row"><span>Famille</span><strong>{currentEditingProductCategoryName}</strong></div>
+                          <div className="product-side-row"><span>S. Famille</span><strong>-</strong></div>
+                          <label className="checkbox-field compact-checkbox">
+                            <input type="checkbox" checked={!productForm.isActive} onChange={(event) => setProductForm({ ...productForm, isActive: !event.target.checked })} />
+                            <span>Bloque</span>
+                          </label>
+                        </div>
+                        <div className="product-side-card product-files-card">
+                          <span className="product-card-title">Fichiers</span>
+                          <p className="product-card-empty">Aucun fichier joint</p>
+                          <button className="product-add-file" type="button" title="Ajout de fichier bientot disponible">+ Ajouter un fichier</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="form-actions">
+                      <button className="button secondary" type="button" onClick={closeProductEditor}>Fermer</button>
+                      {isProductReadOnlyView ? (
+                        <button className="product-save-big" type="button" onClick={() => {
+                          const product = products.find((item) => item.id === editingProductId);
+                          if (product) {
+                            openProductEditor(product);
+                          }
+                        }}>Modifier</button>
+                      ) : (
+                        <button className="product-save-big" type="button" onClick={() => void mutate(() => persistProductForm(), "Article enregistre")}>Enregistrer</button>
+                      )}
+                    </div>
+                  </div>
