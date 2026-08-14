@@ -55,8 +55,11 @@ textarea {
 }
 
 .standalone-app-shell {
-  grid-template-columns: 1fr;
+  display: block;
+  width: 100%;
+  min-height: 100vh;
   padding: 0;
+  margin: 0;
   background: #eceef2;
 }
 

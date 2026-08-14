@@ -5103,7 +5103,7 @@ function App() {
 
   return (
     <main className={[
-      isStandaloneFeatureWindow ? "app-shell standalone-app-shell" : "app-shell",
+      isStandaloneFeatureWindow ? "standalone-app-shell" : "app-shell",
       sidebarCollapsed && !isStandaloneFeatureWindow ? "sidebar-is-collapsed" : "",
     ].filter(Boolean).join(" ")}>
       {!isStandaloneFeatureWindow ? (
@@ -5188,7 +5188,7 @@ function App() {
         {message ? <div className="inline-success">{message}</div> : null}
 
         <section className="window-stage">
-          <article className={isStandaloneFeatureWindow ? "window-shell standalone-window-shell" : "window-shell"}>
+          <article className={isStandaloneFeatureWindow ? "standalone-window-shell" : "window-shell"}>
             {!isStandaloneFeatureWindow && active !== "dashboard" ? (
               <header className="window-bar">
                 <div className="window-controls">
