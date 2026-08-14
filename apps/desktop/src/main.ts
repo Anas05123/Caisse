@@ -31,7 +31,7 @@ const sectionWindowPresets: Record<string, WindowSizePreset> = {
   sales: { width: 1540, height: 920, minWidth: 1200, minHeight: 720, marginX: 20, marginY: 32 },
   purchases: { width: 1540, height: 920, minWidth: 1200, minHeight: 720, marginX: 20, marginY: 32 },
   products: { width: 1680, height: 980, minWidth: 1280, minHeight: 760, marginX: 16, marginY: 24 },
-  clients: { width: 1480, height: 900, minWidth: 1160, minHeight: 700, marginX: 24, marginY: 36 },
+  clients: { width: 1720, height: 980, minWidth: 1320, minHeight: 760, marginX: 12, marginY: 16 },
   suppliers: { width: 1480, height: 900, minWidth: 1160, minHeight: 700, marginX: 24, marginY: 36 },
   stock: { width: 1540, height: 920, minWidth: 1200, minHeight: 720, marginX: 20, marginY: 32 },
   reports: { width: 1480, height: 920, minWidth: 1180, minHeight: 720, marginX: 24, marginY: 36 },

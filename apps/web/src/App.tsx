@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, Fragment, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { createApi, defaultApiBaseUrl, getApiErrorStatus } from "./api";
 import { BonDeLivraisonWindow } from "./components/BonDeLivraisonWindow";
+import { NouveauClientWindow } from "./components/NouveauClientWindow";
 
 const SESSION_KEY = "grossiste_session";
 const SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours: after this, login is required again
@@ -750,6 +751,8 @@ function Icon(props: { name: string }) {
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M9 9h10v10H9z" /><path {...common} d="M5 15H4V5h10v1" /></svg>;
     case "user":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="12" cy="8" r="3.5" /><path {...common} d="M5 19a7 7 0 0 1 14 0" /></svg>;
+    case "credit":
+      return <svg viewBox="0 0 24 24" aria-hidden="true"><rect {...common} x="2" y="5" width="20" height="14" rx="2" /><line {...common} x1="2" y1="10" x2="22" y2="10" /><line {...common} x1="7" y1="15" x2="7.01" y2="15" /><line {...common} x1="11" y1="15" x2="13" y2="15" /></svg>;
     case "refresh":
       return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M20 12a8 8 0 1 1-2.34-5.66" /><path {...common} d="M20 4v4h-4" /></svg>;
     default:
@@ -1128,6 +1131,12 @@ function App() {
   const [productSortKey, setProductSortKey] = useState("code");
 
   const [productSortDir, setProductSortDir] = useState("asc");
+
+  const [clientSortKey, setClientSortKey] = useState("code");
+
+  const [clientSortDir, setClientSortDir] = useState<"asc" | "desc">("asc");
+
+  const [clientPageSize, setClientPageSize] = useState(15);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -4036,7 +4045,41 @@ function App() {
   const normalizedSearch = search.trim().toLowerCase();
   const filteredRoles = useMemo(() => roles.filter((item) => `${item.code} ${item.name} ${item.description ?? ""}`.toLowerCase().includes(normalizedSearch)), [roles, normalizedSearch]);
   const filteredUsers = useMemo(() => users.filter((item) => `${item.fullName} ${item.email} ${item.roleName}`.toLowerCase().includes(normalizedSearch)), [users, normalizedSearch]);
-  const filteredClients = useMemo(() => clients.filter((item) => `${item.code} ${item.companyName} ${item.city ?? ""}`.toLowerCase().includes(normalizedSearch)), [clients, normalizedSearch]);
+  const filteredClients = useMemo(() => {
+    const list = clients.filter((item) =>
+      `${item.code} ${item.companyName} ${item.zoneLabel ?? ""} ${item.city ?? ""} ${item.phone ?? ""} ${item.taxRegistration ?? ""}`
+        .toLowerCase()
+        .includes(normalizedSearch)
+    );
+
+    list.sort((a, b) => {
+      let aVal: any = a[clientSortKey as keyof typeof a] ?? "";
+      let bVal: any = b[clientSortKey as keyof typeof b] ?? "";
+      if (typeof aVal === "number" && typeof bVal === "number") {
+        return clientSortDir === "asc" ? aVal - bVal : bVal - aVal;
+      }
+      return clientSortDir === "asc"
+        ? String(aVal).localeCompare(String(bVal), "fr", { numeric: true })
+        : String(bVal).localeCompare(String(aVal), "fr", { numeric: true });
+    });
+
+    return list;
+  }, [clients, normalizedSearch, clientSortKey, clientSortDir]);
+  const clientStats = useMemo(() => {
+    const total = clients.length;
+    const activeCount = clients.filter((c) => c.isActive && !c.isBlocked).length;
+    const totalBalance = clients.reduce((sum, c) => sum + (Number(c.currentBalance) || 0), 0);
+    const overCreditCount = clients.filter(
+      (c) => Number(c.creditLimit) > 0 && Number(c.currentBalance) > Number(c.creditLimit)
+    ).length;
+
+    return {
+      total,
+      activeCount,
+      totalBalance,
+      overCreditCount,
+    };
+  }, [clients]);
   const filteredSuppliers = useMemo(() => suppliers.filter((item) => `${item.code} ${item.companyName} ${item.city ?? ""}`.toLowerCase().includes(normalizedSearch)), [suppliers, normalizedSearch]);
   const filteredPurchaseInvoices = useMemo(() => purchaseInvoices.filter((item) => `${item.invoiceNumber} ${item.supplierName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [purchaseInvoices, normalizedSearch]);
   const filteredSalesInvoices = useMemo(() => salesInvoices.filter((item) => `${item.invoiceNumber} ${item.clientName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [salesInvoices, normalizedSearch]);
@@ -4100,6 +4143,19 @@ function App() {
   };
 
   const productSortArrow = (key: string) => (productSortKey === key ? (productSortDir === "asc" ? "↑" : "↓") : "");
+
+  const toggleClientSort = (key: string) => {
+    if (clientSortKey === key) {
+      setClientSortDir((current) => (current === "asc" ? "desc" : "asc"));
+    } else {
+      setClientSortKey(key);
+      setClientSortDir("asc");
+    }
+  };
+
+  const clientSortArrow = (key: string) =>
+    clientSortKey === key ? (clientSortDir === "asc" ? "▴" : "▾") : "↕";
+
   const filteredLevels = useMemo(() => stockLevels.filter((item) => `${item.productCode} ${item.productName} ${item.warehouseName}`.toLowerCase().includes(normalizedSearch)), [stockLevels, normalizedSearch]);
   const filteredMovements = useMemo(() => stockMovements.filter((item) => `${item.productName} ${item.warehouseName} ${item.type}`.toLowerCase().includes(normalizedSearch)), [stockMovements, normalizedSearch]);
   const registryPageSize = 50;
@@ -4108,7 +4164,7 @@ function App() {
     const page = Math.min(Math.max(registryPages[key] ?? 1, 1), pageCount);
     return { page, pageCount, start: (page - 1) * size, end: page * size, size };
   };
-  const clientPage = getRegistryPage("clients", filteredClients.length);
+  const clientPage = getRegistryPage("clients", filteredClients.length, clientPageSize);
   const supplierPage = getRegistryPage("suppliers", filteredSuppliers.length);
   const productPage = getRegistryPage("products", filteredProducts.length, 60);
   const categoryPage = getRegistryPage("categories", filteredCategories.length);
@@ -4134,6 +4190,7 @@ function App() {
   const selectedProductForHistory = productHistoryProductId ? products.find((item) => item.id === productHistoryProductId) ?? null : null;
   const selectedProductMovementRows = productHistoryProductId ? stockMovements.filter((item) => item.productId === productHistoryProductId) : [];
   const selectedProductForFamily = productFamilyProductId ? products.find((item) => item.id === productFamilyProductId) ?? null : null;
+  const isClientReadOnlyView = active === "clients" && route.view === "view";
   const isPurchaseReadOnlyView = active === "purchases" && route.view === "view";
   const isSalesReadOnlyView = active === "sales" && route.view === "view";
   const isSupplierReadOnlyView = active === "suppliers" && route.view === "view";
@@ -5675,43 +5732,310 @@ function App() {
               ) : null}
 
               {active === "clients" ? (
-                <section className="section-overview">
-                  <article className="panel table-panel">
-                    <div className="section-toolbar">
-                      <div>
-                        <p className="eyebrow">Clients</p>
-                        <h3>Central client registry</h3>
+                <section className="clients-module-container">
+                  {/* Header Toolbar */}
+                  <div className="clients-header-toolbar">
+                    <div className="clients-header-title-group">
+                      <div className="clients-header-icon-badge">
+                        <Icon name="clients" />
                       </div>
-                      <div className="workspace-actions">
-                        <input className="server-input compact search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by code, name, city" />
-                        <button className="button secondary compact-button" type="button" onClick={openNewClientEditor}><Icon name="new" />Add Client</button>
+                      <div>
+                        <h2 className="clients-header-title">CLIENTS</h2>
+                        <p className="clients-header-subtitle">Gestion centralisée des clients</p>
                       </div>
                     </div>
-                    <div className="table-wrap">
-                      <table>
-                        <thead><tr><th>Code</th><th>Nom</th><th>Zone</th><th>Ville</th><th>Solde</th><th>Encours max</th><th>Bloque</th><th>Actions</th></tr></thead>
-                        <tbody>
-                          {pagedClients.map((item) => (
-                            <tr key={item.id} className={clientContextMenu?.clientId === item.id ? "table-row-active" : ""} onContextMenu={(event) => openClientContextMenu(item, event)}>
-                              <td>{item.code}</td>
-                              <td>{item.companyName}</td>
+
+                    <div className="clients-header-actions-group">
+                      <div className="clients-search-box">
+                        <input
+                          type="text"
+                          className="clients-search-input"
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                          placeholder="Rechercher (code, nom, téléphone, MF...)"
+                        />
+                        <span className="clients-search-icon">
+                          <Icon name="search" />
+                        </span>
+                      </div>
+
+                      <button type="button" className="clients-btn-outline" onClick={() => {}}>
+                        <Icon name="tax" />
+                        <span>Filtrer</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="clients-btn-outline"
+                        onClick={() => {
+                          const header = "Code,Nom,Zone,Ville,Telephone,MF,Solde,LimiteCredit,Statut\n";
+                          const rows = filteredClients.map((c) =>
+                            `"${c.code}","${c.companyName}","${c.zoneLabel ?? ""}","${c.city ?? ""}","${c.phone ?? ""}","${c.taxRegistration ?? ""}",${c.currentBalance},${c.creditLimit},"${c.isBlocked ? "Bloqué" : c.isActive ? "Actif" : "Inactif"}"`
+                          ).join("\n");
+                          const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement("a");
+                          link.href = url;
+                          link.download = `clients_${new Date().toISOString().slice(0, 10)}.csv`;
+                          link.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        <Icon name="export" />
+                        <span>Exporter</span>
+                      </button>
+
+                      <button type="button" className="clients-btn-primary" onClick={openNewClientEditor}>
+                        <Icon name="plus" />
+                        <span>Nouveau client</span>
+                        <Icon name="chevron-right" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 4 Statistics Cards: Total clients, Actifs, Solde total, Dépassement crédit */}
+                  <div className="clients-stat-grid">
+                    <div className="clients-stat-card clients-stat-card--total">
+                      <div className="clients-stat-icon">
+                        <Icon name="clients" />
+                      </div>
+                      <div className="clients-stat-body">
+                        <span className="clients-stat-label">Total clients</span>
+                        <strong className="clients-stat-value">{clientStats.total.toLocaleString("fr-FR")}</strong>
+                      </div>
+                    </div>
+
+                    <div className="clients-stat-card clients-stat-card--active">
+                      <div className="clients-stat-icon">
+                        <Icon name="user" />
+                      </div>
+                      <div className="clients-stat-body">
+                        <span className="clients-stat-label">Actifs</span>
+                        <strong className="clients-stat-value">{clientStats.activeCount.toLocaleString("fr-FR")}</strong>
+                      </div>
+                    </div>
+
+                    <div className="clients-stat-card clients-stat-card--balance">
+                      <div className="clients-stat-icon">
+                        <Icon name="payments" />
+                      </div>
+                      <div className="clients-stat-body">
+                        <span className="clients-stat-label">Solde total</span>
+                        <strong className="clients-stat-value">{money(clientStats.totalBalance)}</strong>
+                      </div>
+                    </div>
+
+                    <div className="clients-stat-card clients-stat-card--overcredit">
+                      <div className="clients-stat-icon">
+                        <Icon name="credit" />
+                      </div>
+                      <div className="clients-stat-body">
+                        <span className="clients-stat-label">Dépassement crédit</span>
+                        <strong className="clients-stat-value">{clientStats.overCreditCount.toLocaleString("fr-FR")}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clients Data Table */}
+                  <div className="table-wrap clients-table-wrap">
+                    <table className="clients-table">
+                      <thead>
+                        <tr>
+                          <th className="col-num">#</th>
+                          <th>
+                            <button type="button" className="table-sort-btn" onClick={() => toggleClientSort("code")}>
+                              CODE <span className="sort-icon">{clientSortArrow("code")}</span>
+                            </button>
+                          </th>
+                          <th>
+                            <button type="button" className="table-sort-btn" onClick={() => toggleClientSort("companyName")}>
+                              NOM <span className="sort-icon">{clientSortArrow("companyName")}</span>
+                            </button>
+                          </th>
+                          <th>
+                            <button type="button" className="table-sort-btn" onClick={() => toggleClientSort("zoneLabel")}>
+                              ZONE <span className="sort-icon">{clientSortArrow("zoneLabel")}</span>
+                            </button>
+                          </th>
+                          <th>VILLE</th>
+                          <th>TÉLÉPHONE</th>
+                          <th>MF</th>
+                          <th className="num">
+                            <button type="button" className="table-sort-btn num" onClick={() => toggleClientSort("currentBalance")}>
+                              SOLDE <span className="sort-icon">{clientSortArrow("currentBalance")}</span>
+                            </button>
+                          </th>
+                          <th className="num">LIMITE CRÉDIT</th>
+                          <th className="num">ENCOURS MAX</th>
+                          <th className="center">STATUT</th>
+                          <th className="center">ACTIONS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedClients.map((item, index) => {
+                          const rowNum = (clientPage.page - 1) * clientPage.size + index + 1;
+                          const isBlocked = item.isBlocked;
+                          const isOverCredit = Number(item.creditLimit) > 0 && Number(item.currentBalance) > Number(item.creditLimit);
+                          const isActive = item.isActive;
+
+                          return (
+                            <tr
+                              key={item.id}
+                              className={clientContextMenu?.clientId === item.id ? "table-row-active" : ""}
+                              onContextMenu={(event) => openClientContextMenu(item, event)}
+                            >
+                              <td className="col-num">{rowNum}</td>
+                              <td className="col-code"><span className="client-code-badge">{item.code}</span></td>
+                              <td className="col-name"><strong>{item.companyName}</strong></td>
                               <td>{item.zoneLabel ?? "-"}</td>
                               <td>{item.city ?? "-"}</td>
-                              <td>{money(item.currentBalance)}</td>
-                              <td>{money(item.creditLimit)}</td>
-                              <td>{item.isBlocked ? "Oui" : "Non"}</td>
-                              <td className="row-actions">
-                                <button type="button" onClick={() => openClientDetails(item.id)}>View</button>
-                                <button type="button" onClick={() => openEditClientEditor(item)}>Edit</button>
-                                <button type="button" onClick={() => void mutate(() => api.deleteClient(item.id), "Client deleted", ["clients", "dashboard"])}>Delete</button>
+                              <td>{item.phone ?? "-"}</td>
+                              <td className="col-tax">{item.taxRegistration ?? "-"}</td>
+                              <td className="num col-balance"><strong>{money(item.currentBalance)}</strong></td>
+                              <td className="num">{money(item.creditLimit)}</td>
+                              <td className="num">{money(item.creditLimit)}</td>
+                              <td className="center">
+                                {isBlocked ? (
+                                  <span className="client-status-badge client-status-badge--blocked"><span className="status-dot" />Bloqué</span>
+                                ) : isOverCredit ? (
+                                  <span className="client-status-badge client-status-badge--overcredit"><span className="status-dot" />Dépassement</span>
+                                ) : isActive ? (
+                                  <span className="client-status-badge client-status-badge--active"><span className="status-dot" />Actif</span>
+                                ) : (
+                                  <span className="client-status-badge client-status-badge--inactive"><span className="status-dot" />Inactif</span>
+                                )}
+                              </td>
+                              <td className="center">
+                                <div className="client-row-actions">
+                                  <button
+                                    type="button"
+                                    className="client-action-btn client-action-btn--view"
+                                    title="Consulter le client"
+                                    onClick={() => openClientDetails(item.id)}
+                                  >
+                                    <Icon name="open" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="client-action-btn client-action-btn--edit"
+                                    title="Modifier le client"
+                                    onClick={() => openEditClientEditor(item)}
+                                  >
+                                    <Icon name="edit" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="client-action-btn client-action-btn--delete"
+                                    title="Supprimer le client"
+                                    onClick={() => void mutate(() => api.deleteClient(item.id), "Client supprimé", ["clients", "dashboard"])}
+                                  >
+                                    <Icon name="delete" />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Bar Matching Reference */}
+                  <div className="clients-pagination-bar">
+                    <div className="clients-pagination-left">
+                      <label className="clients-page-size-selector">
+                        <span>Lignes par page :</span>
+                        <select
+                          className="clients-page-size-select"
+                          value={clientPageSize}
+                          onChange={(e) => {
+                            setClientPageSize(Number(e.target.value));
+                            setRegistryPages((curr) => ({ ...curr, clients: 1 }));
+                          }}
+                        >
+                          <option value={10}>10</option>
+                          <option value={15}>15</option>
+                          <option value={25}>25</option>
+                          <option value={50}>50</option>
+                          <option value={100}>100</option>
+                        </select>
+                      </label>
+                      <span className="clients-pagination-info">
+                        Affichage de {filteredClients.length > 0 ? (clientPage.page - 1) * clientPage.size + 1 : 0} à {Math.min(clientPage.page * clientPage.size, filteredClients.length)} sur {filteredClients.length.toLocaleString("fr-FR")} clients
+                      </span>
                     </div>
-                    {renderRegistryPagination("clients", filteredClients.length, clientPage)}
-                  </article>
+
+                    <div className="clients-pagination-actions">
+                      <button
+                        type="button"
+                        className="clients-page-btn"
+                        disabled={clientPage.page <= 1}
+                        onClick={() => setRegistryPages((curr) => ({ ...curr, clients: 1 }))}
+                        title="Première page"
+                      >
+                        «
+                      </button>
+                      <button
+                        type="button"
+                        className="clients-page-btn"
+                        disabled={clientPage.page <= 1}
+                        onClick={() => setRegistryPages((curr) => ({ ...curr, clients: Math.max(1, clientPage.page - 1) }))}
+                        title="Page précédente"
+                      >
+                        ‹
+                      </button>
+                      {(() => {
+                        const totalP = clientPage.pageCount;
+                        const currP = clientPage.page;
+                        const items: (number | string)[] = [];
+                        if (totalP <= 7) {
+                          for (let i = 1; i <= totalP; i++) items.push(i);
+                        } else {
+                          items.push(1);
+                          if (currP > 3) items.push("...");
+                          const start = Math.max(2, currP - 1);
+                          const end = Math.min(totalP - 1, currP + 1);
+                          for (let i = start; i <= end; i++) items.push(i);
+                          if (currP < totalP - 2) items.push("...");
+                          items.push(totalP);
+                        }
+                        return items.map((num, idx) =>
+                          typeof num === "number" ? (
+                            <button
+                              key={`page-${num}`}
+                              type="button"
+                              className={`clients-page-btn ${num === currP ? "active" : ""}`}
+                              onClick={() => setRegistryPages((curr) => ({ ...curr, clients: num }))}
+                            >
+                              {num}
+                            </button>
+                          ) : (
+                            <span key={`ellipsis-${idx}`} className="clients-page-ellipsis">
+                              ...
+                            </span>
+                          )
+                        );
+                      })()}
+                      <button
+                        type="button"
+                        className="clients-page-btn"
+                        disabled={clientPage.page >= clientPage.pageCount}
+                        onClick={() => setRegistryPages((curr) => ({ ...curr, clients: Math.min(clientPage.pageCount, clientPage.page + 1) }))}
+                        title="Page suivante"
+                      >
+                        ›
+                      </button>
+                      <button
+                        type="button"
+                        className="clients-page-btn"
+                        disabled={clientPage.page >= clientPage.pageCount}
+                        onClick={() => setRegistryPages((curr) => ({ ...curr, clients: clientPage.pageCount }))}
+                        title="Dernière page"
+                      >
+                        »
+                      </button>
+                    </div>
+                  </div>
                 </section>
               ) : null}
 
@@ -8258,6 +8582,87 @@ function App() {
                     <span>View product card</span>
                   </button>
                 </div>
+              ) : null}
+
+              {showClientEditor ? (
+                <NouveauClientWindow
+                  client={editingClientId ? clients.find((c) => c.id === editingClientId) ?? null : null}
+                  isReadOnly={isClientReadOnlyView}
+                  isStandalone={isStandaloneFeatureWindow}
+                  onClose={closeClientEditor}
+                  onSaved={() => {
+                    closeClientEditor();
+                  }}
+                  onOpenNew={openNewClientEditor}
+                  api={api}
+                  mutate={mutate}
+                />
+              ) : null}
+
+              {showClientDetails && currentClientWorkspace ? (
+                <section className="route-page-shell">
+                  <div className="route-page-panel workspace-modal workspace-modal-wide floating-workspace-panel client-editor-window" style={getFloatingWindowStyle("client-details")} onMouseDown={() => focusFloatingWindow("client-details")}>
+                    <div className="modal-header floating-window-header" onMouseDown={(event) => beginFloatingWindowDrag("client-details", event)}>
+                      <div>
+                        <p className="eyebrow">Client</p>
+                        <h3>{currentClientWorkspace.companyName}</h3>
+                      </div>
+                      <button className="toolbar-icon" type="button" onClick={() => closeStandaloneOrNavigate({ section: "clients", view: "overview", entityId: null, documentType: null })}><Icon name="close" /></button>
+                    </div>
+                    <div className="client-account-panel">
+                      <div className="client-account-summary">
+                        <div><span>Code</span><strong>{currentClientWorkspace.code}</strong></div>
+                        <div><span>Solde</span><strong>{money(currentClientWorkspace.currentBalance)}</strong></div>
+                        <div><span>Encours Max</span><strong>{money(currentClientWorkspace.creditLimit)}</strong></div>
+                        <div><span>État</span><strong>{currentClientWorkspace.isBlocked ? "Bloqué" : "Actif"}</strong></div>
+                      </div>
+                      <div className="client-account-grid">
+                        <div className="table-wrap">
+                          <table>
+                            <thead><tr><th colSpan={4}>Factures client</th></tr><tr><th>Facture</th><th>Date</th><th>Total</th><th>Reste</th></tr></thead>
+                            <tbody>
+                              {currentClientInvoices.slice(0, 6).map((invoice) => (
+                                <tr key={invoice.id}>
+                                  <td>
+                                    <button
+                                      className="inline-link-button"
+                                      type="button"
+                                      onClick={() => openDocumentWindow(invoice.id, invoice.type)}
+                                    >
+                                      {invoice.invoiceNumber}
+                                    </button>
+                                  </td>
+                                  <td>{formatBusinessDate(invoice.issueDate)}</td>
+                                  <td>{money(invoice.netTotal)}</td>
+                                  <td>{money(invoice.remainingBalance)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="table-wrap">
+                          <table>
+                            <thead><tr><th colSpan={4}>Règlements reçus</th></tr><tr><th>Règlement</th><th>Date</th><th>Méthode</th><th>Montant</th></tr></thead>
+                            <tbody>
+                              {currentClientPayments.slice(0, 6).map((payment) => (
+                                <tr key={payment.id}>
+                                  <td>{payment.paymentNumber}</td>
+                                  <td>{formatBusinessDate(payment.paymentDate)}</td>
+                                  <td>{payment.paymentMethodName}</td>
+                                  <td>{money(payment.amount)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="form-actions">
+                      <button className="button secondary" type="button" onClick={() => closeStandaloneOrNavigate({ section: "clients", view: "overview", entityId: null, documentType: null })}>Fermer</button>
+                      <button className="button primary" type="button" onClick={() => openEditClientEditor(currentClientWorkspace)}>Modifier</button>
+                    </div>
+                  </div>
+                </section>
               ) : null}
 
               {showSupplierEditor ? (

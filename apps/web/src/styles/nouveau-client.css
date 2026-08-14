@@ -1,0 +1,857 @@
+/* ==========================================================================
+   NOUVEAU CLIENT (DESKTOP ERP MODULE WINDOW - MATCHING REFERENCE)
+   ========================================================================== */
+
+.client-window-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.client-window-backdrop.standalone-fullscreen {
+  padding: 0;
+  background: #f1f5f9;
+  backdrop-filter: none;
+}
+
+.client-window-shell {
+  width: 1280px;
+  max-width: 98vw;
+  height: 860px;
+  max-height: 96vh;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.25), 0 1px 3px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1e293b;
+  box-sizing: border-box;
+}
+
+.client-window-shell.is-maximized {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  border-radius: 0 !important;
+  border: none !important;
+}
+
+/* 1. TOP WINDOW BAR */
+.client-window-topbar {
+  height: 38px;
+  min-height: 38px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  user-select: none;
+}
+
+.client-window-title-cluster {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.client-window-title-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.client-window-title-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.client-window-title-text {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+
+.client-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.client-window-ctrl-btn {
+  width: 28px;
+  height: 24px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  transition: all 120ms ease;
+}
+
+.client-window-ctrl-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.client-window-ctrl-btn--close:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* 2. ACTION TOOLBAR (DARK NAVY BAR) */
+.client-action-toolbar {
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.client-toolbar-group-left,
+.client-toolbar-group-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-toolbar-action {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 120ms ease;
+  user-select: none;
+}
+
+.btn-toolbar-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Enregistrer standard */
+.btn-toolbar-action--save {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #f8fafc;
+}
+
+.btn-toolbar-action--save:hover {
+  background: #334155;
+  border-color: #475569;
+}
+
+/* Enregistrer & Nouveau - Green */
+.btn-toolbar-action--save-new {
+  background: #16a34a;
+  border: 1px solid #15803d;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.btn-toolbar-action--save-new:hover {
+  background: #15803d;
+}
+
+/* Annuler */
+.btn-toolbar-action--cancel {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #cbd5e1;
+}
+
+.btn-toolbar-action--cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+/* Aide */
+.btn-toolbar-action--help {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #94a3b8;
+}
+
+.btn-toolbar-action--help:hover {
+  color: #ffffff;
+}
+
+/* Fermer - Red */
+.btn-toolbar-action--close {
+  background: transparent;
+  border: 1px solid #7f1d1d;
+  color: #ef4444;
+}
+
+.btn-toolbar-action--close:hover {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ef4444;
+}
+
+/* 3. MAIN SCROLLABLE CONTENT BODY */
+.client-window-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #f8fafc;
+}
+
+/* 4. MAIN INFORMATION SECTION */
+.client-section-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.client-section-title {
+  margin: 0 0 12px 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2563eb;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.client-section-title svg {
+  width: 14px;
+  height: 14px;
+}
+
+.client-main-split-layout {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  gap: 16px;
+}
+
+.client-main-fields-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+
+/* Form field styling */
+.client-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.client-field-label {
+  width: 95px;
+  min-width: 95px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  text-align: right;
+}
+
+.client-field-label .required-star {
+  color: #ef4444;
+  margin-left: 2px;
+}
+
+.client-field-input-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.client-field-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #0f172a;
+  box-sizing: border-box;
+  transition: all 120ms ease;
+}
+
+.client-field-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.client-field-input.has-icon {
+  padding-right: 28px;
+}
+
+.client-field-input.is-readonly {
+  background: #f1f5f9;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.client-input-icon {
+  position: absolute;
+  right: 7px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.client-input-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.client-select-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.client-select {
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.client-select:focus {
+  outline: none;
+  border-color: #2563eb;
+}
+
+.client-btn-search {
+  width: 28px;
+  height: 28px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: all 120ms ease;
+}
+
+.client-btn-search:hover {
+  background: #f1f5f9;
+  color: #2563eb;
+  border-color: #94a3b8;
+}
+
+.client-btn-search svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* LOGO / IMAGE CARD */
+.client-logo-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+}
+
+.client-logo-preview-box {
+  height: 110px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #94a3b8;
+  font-size: 11px;
+  margin-bottom: 8px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.client-logo-preview-box img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.client-logo-preview-box svg {
+  width: 32px;
+  height: 32px;
+  color: #cbd5e1;
+}
+
+.client-logo-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.client-checkbox-blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  cursor: pointer;
+  user-select: none;
+}
+
+.client-checkbox-blocked input[type="checkbox"] {
+  accent-color: #ef4444;
+  width: 14px;
+  height: 14px;
+}
+
+.client-logo-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.client-logo-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  transition: all 120ms ease;
+}
+
+.client-logo-btn:hover {
+  background: #f1f5f9;
+}
+
+.client-logo-btn--add {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.client-logo-btn--add:hover {
+  background: #1d4ed8;
+}
+
+.client-logo-btn--delete {
+  color: #ef4444;
+}
+
+.client-logo-btn--delete:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.client-logo-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 5. TABS STRIP */
+.client-tabs-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 0 4px;
+  background: transparent;
+}
+
+.client-tab-item {
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 120ms ease;
+  user-select: none;
+  position: relative;
+  bottom: -1px;
+}
+
+.client-tab-item:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+.client-tab-item.is-active {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  border-bottom-color: #ffffff;
+  color: #2563eb;
+  font-weight: 700;
+}
+
+/* 6. TAB CONTENT CONTAINER */
+.client-tab-pane {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0 0 10px 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 280px;
+}
+
+/* DÉTAILS TAB (2 COLUMNS) */
+.client-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.client-details-column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.client-subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.client-subgroup-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #2563eb;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 4px;
+}
+
+.client-details-fields-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.client-unit-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.client-unit-select {
+  width: 75px;
+  height: 28px;
+  padding: 0 4px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: #334155;
+}
+
+.client-unit-badge {
+  padding: 0 8px;
+  height: 28px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* TAX SECTION */
+.client-tax-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #334155;
+}
+
+.client-checkbox-label,
+.client-radio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 500;
+}
+
+.client-checkbox-label input,
+.client-radio-label input {
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+/* ADDRESSES TABLE */
+.client-address-table-container {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+  display: flex;
+}
+
+.client-address-side-actions {
+  width: 32px;
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0;
+  gap: 4px;
+}
+
+.client-side-action-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: all 120ms ease;
+}
+
+.client-side-action-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.client-side-action-btn--add {
+  color: #2563eb;
+}
+
+.client-side-action-btn--delete:hover {
+  background: #fef2f2;
+  color: #ef4444;
+}
+
+.client-side-action-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.client-address-table-wrap {
+  flex: 1;
+  overflow-x: auto;
+}
+
+.client-erp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.client-erp-table thead th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.client-erp-table tbody td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+  vertical-align: middle;
+}
+
+.client-erp-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.client-table-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.client-table-empty svg {
+  width: 28px;
+  height: 28px;
+  color: #cbd5e1;
+}
+
+/* TRANSFERT VERS COMPTE */
+.client-transfer-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.client-transfer-select {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.btn-transfer-action {
+  height: 28px;
+  padding: 0 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 120ms ease;
+}
+
+.btn-transfer-action:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+/* 7. FOOTER (HISTORIQUE & COMMENTAIRE) */
+.client-window-footer {
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  padding: 8px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.client-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.client-footer-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.client-footer-link-btn:hover {
+  color: #2563eb;
+}
+
+.client-footer-link-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Toast / Alert inside modal */
+.client-modal-alert {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.client-modal-alert--error {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.client-modal-alert--success {
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
