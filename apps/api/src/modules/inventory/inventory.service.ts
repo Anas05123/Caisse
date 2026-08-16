@@ -275,12 +275,17 @@ export async function listStockLevels(filters: {
               { code: contains(filters.search) },
               { barcode: contains(filters.search) },
               { name: contains(filters.search) },
+              { category: { name: contains(filters.search) } },
             ],
           }
         : undefined,
     },
     include: {
-      product: true,
+      product: {
+        include: {
+          category: true,
+        },
+      },
       warehouse: true,
     },
     orderBy: [{ warehouse: { name: "asc" } }, { product: { name: "asc" } }],
@@ -290,13 +295,19 @@ export async function listStockLevels(filters: {
     id: level.id,
     productId: level.productId,
     productCode: level.product.code,
+    productBarcode: level.product.barcode,
     productName: level.product.name,
+    categoryName: level.product.category?.name ?? "Non classé",
+    unitLabel: level.product.unitLabel,
+    purchasePrice: decimalToNumber(level.product.purchasePrice),
+    wholesalePrice: decimalToNumber(level.product.wholesalePrice),
     warehouseId: level.warehouseId,
     warehouseCode: level.warehouse.code,
     warehouseName: level.warehouse.name,
     quantity: decimalToNumber(level.quantity),
     reservedQuantity: decimalToNumber(level.reservedQuantity),
     reorderPoint: decimalToNumber(level.product.reorderPoint),
+    lastMovementDate: level.updatedAt.toISOString(),
   }));
 
   return filters.lowStock
@@ -308,6 +319,7 @@ export async function listStockMovements(filters: {
   search?: string;
   warehouseId?: string;
   productId?: string;
+  limit?: number;
 }) {
   const movements = await prisma.stockMovement.findMany({
     where: {
@@ -319,24 +331,33 @@ export async function listStockMovements(filters: {
               { code: contains(filters.search) },
               { barcode: contains(filters.search) },
               { name: contains(filters.search) },
+              { category: { name: contains(filters.search) } },
             ],
           }
         : undefined,
     },
     include: {
-      product: true,
+      product: {
+        include: {
+          category: true,
+        },
+      },
       warehouse: true,
       createdBy: true,
     },
     orderBy: { createdAt: "desc" },
-    take: 50,
+    take: filters.limit ?? 200,
   });
 
   return movements.map((movement) => ({
     id: movement.id,
     productId: movement.productId,
+    productCode: movement.product.code,
+    productBarcode: movement.product.barcode,
     productName: movement.product.name,
+    categoryName: movement.product.category?.name ?? "Non classé",
     warehouseId: movement.warehouseId,
+    warehouseCode: movement.warehouse.code,
     warehouseName: movement.warehouse.name,
     type: movement.type,
     quantity: decimalToNumber(movement.quantity),
@@ -345,9 +366,237 @@ export async function listStockMovements(filters: {
     notes: movement.notes,
     referenceType: movement.referenceType,
     referenceId: movement.referenceId,
+    referenceNumber: movement.notes?.startsWith("Transfert") ? movement.referenceId : movement.notes ?? null,
     createdAt: movement.createdAt.toISOString(),
     createdBy: movement.createdBy?.fullName ?? null,
   }));
+}
+
+export async function getStockSummary() {
+  const products = await prisma.product.findMany({
+    where: { isActive: true },
+    include: {
+      stockLevels: true,
+    },
+  });
+
+  let totalArticles = products.length;
+  let articlesInStock = 0;
+  let lowStockCount = 0;
+  let outOfStockCount = 0;
+  let totalStockValue = 0;
+
+  for (const product of products) {
+    const totalQty = product.stockLevels.reduce((sum, level) => sum + decimalToNumber(level.quantity), 0);
+    const purchasePrice = decimalToNumber(product.purchasePrice);
+    const reorderPoint = decimalToNumber(product.reorderPoint);
+
+    totalStockValue += totalQty * purchasePrice;
+
+    if (totalQty > 0) {
+      articlesInStock += 1;
+      if (totalQty <= reorderPoint) {
+        lowStockCount += 1;
+      }
+    } else {
+      outOfStockCount += 1;
+    }
+  }
+
+  return {
+    totalArticles,
+    articlesInStock,
+    lowStockCount,
+    outOfStockCount,
+    totalStockValue,
+  };
+}
+
+export async function createStockMovementBatch(input: {
+  movementType: StockMovementType;
+  defaultWarehouseId: string;
+  referenceNumber?: string | null;
+  referenceType?: string | null;
+  referenceId?: string | null;
+  notes?: string | null;
+  movementDate?: string;
+  createdById?: string | null;
+  lines: Array<{
+    productId: string;
+    warehouseId?: string;
+    quantity: number;
+    notes?: string | null;
+    unitPrice?: number;
+  }>;
+}) {
+  if (input.lines.length === 0) {
+    throw badRequest("Le mouvement doit contenir au moins une ligne d'article");
+  }
+
+  const isIncoming = [
+    "OPENING_BALANCE",
+    "PURCHASE_IN",
+    "RETURN_IN",
+    "TRANSFER_IN",
+    "ADJUSTMENT_IN",
+  ].includes(input.movementType);
+
+  return prisma.$transaction(async (transaction) => {
+    const results = [];
+
+    for (const line of input.lines) {
+      if (line.quantity <= 0) {
+        throw badRequest("La quantité doit être supérieure à zéro");
+      }
+
+      const warehouseId = line.warehouseId || input.defaultWarehouseId;
+      const quantityDelta = isIncoming ? line.quantity : -line.quantity;
+
+      const movementResult = await applyStockDeltaTransaction(transaction, {
+        productId: line.productId,
+        warehouseId,
+        quantityDelta,
+        type: input.movementType,
+        notes: line.notes || input.notes || (input.referenceNumber ? `Réf: ${input.referenceNumber}` : null),
+        referenceType: input.referenceType || (input.referenceNumber ? "STOCK_MOVEMENT" : null),
+        referenceId: input.referenceId || input.referenceNumber || null,
+        createdById: input.createdById ?? null,
+      });
+
+      results.push(movementResult);
+    }
+
+    return results;
+  });
+}
+
+export async function createStockTransfer(input: {
+  sourceWarehouseId: string;
+  destinationWarehouseId: string;
+  transferNumber?: string | null;
+  notes?: string | null;
+  transferDate?: string;
+  createdById?: string | null;
+  lines: Array<{
+    productId: string;
+    quantity: number;
+    notes?: string | null;
+  }>;
+}) {
+  if (input.sourceWarehouseId === input.destinationWarehouseId) {
+    throw badRequest("Le dépôt source et le dépôt destination doivent être différents");
+  }
+
+  if (input.lines.length === 0) {
+    throw badRequest("Le transfert doit contenir au moins une ligne d'article");
+  }
+
+  const sourceWarehouse = await prisma.warehouse.findUnique({ where: { id: input.sourceWarehouseId } });
+  const destinationWarehouse = await prisma.warehouse.findUnique({ where: { id: input.destinationWarehouseId } });
+
+  if (!sourceWarehouse || !destinationWarehouse) {
+    throw badRequest("Dépôt source ou destination introuvable");
+  }
+
+  const transferRef = input.transferNumber || `TR-${Date.now().toString().slice(-6)}`;
+
+  return prisma.$transaction(async (transaction) => {
+    const results = [];
+
+    for (const line of input.lines) {
+      if (line.quantity <= 0) {
+        throw badRequest("La quantité à transférer doit être supérieure à zéro");
+      }
+
+      // 1. OUT from source
+      const outResult = await applyStockDeltaTransaction(transaction, {
+        productId: line.productId,
+        warehouseId: input.sourceWarehouseId,
+        quantityDelta: -line.quantity,
+        type: "TRANSFER_OUT",
+        notes: `Transfert vers ${destinationWarehouse.name} (${transferRef})${line.notes ? ` - ${line.notes}` : ""}`,
+        referenceType: "STOCK_TRANSFER",
+        referenceId: transferRef,
+        createdById: input.createdById ?? null,
+      });
+
+      // 2. IN to destination
+      const inResult = await applyStockDeltaTransaction(transaction, {
+        productId: line.productId,
+        warehouseId: input.destinationWarehouseId,
+        quantityDelta: line.quantity,
+        type: "TRANSFER_IN",
+        notes: `Transfert depuis ${sourceWarehouse.name} (${transferRef})${line.notes ? ` - ${line.notes}` : ""}`,
+        referenceType: "STOCK_TRANSFER",
+        referenceId: transferRef,
+        createdById: input.createdById ?? null,
+      });
+
+      results.push({ out: outResult, in: inResult });
+    }
+
+    return {
+      transferNumber: transferRef,
+      sourceWarehouseName: sourceWarehouse.name,
+      destinationWarehouseName: destinationWarehouse.name,
+      itemsTransferred: results.length,
+      movements: results,
+    };
+  });
+}
+
+export async function createInventoryAdjustmentSession(input: {
+  warehouseId: string;
+  sessionNumber?: string | null;
+  notes?: string | null;
+  sessionDate?: string;
+  createdById?: string | null;
+  lines: Array<{
+    productId: string;
+    warehouseId: string;
+    countedQuantity: number;
+    systemQuantity: number;
+    reason?: string | null;
+  }>;
+}) {
+  if (input.lines.length === 0) {
+    throw badRequest("La session d'inventaire doit contenir au moins une ligne");
+  }
+
+  const sessionRef = input.sessionNumber || `INV-${Date.now().toString().slice(-6)}`;
+
+  return prisma.$transaction(async (transaction) => {
+    const adjustedLines = [];
+
+    for (const line of input.lines) {
+      const delta = line.countedQuantity - line.systemQuantity;
+
+      if (delta === 0) {
+        continue; // No stock difference, no movement needed
+      }
+
+      const movementType: StockMovementType = delta > 0 ? "ADJUSTMENT_IN" : "ADJUSTMENT_OUT";
+
+      const result = await applyStockDeltaTransaction(transaction, {
+        productId: line.productId,
+        warehouseId: line.warehouseId || input.warehouseId,
+        quantityDelta: delta,
+        type: movementType,
+        notes: `Inventaire ${sessionRef}: ${line.reason || (delta > 0 ? "Surplus inventaire" : "Perte / Écart inventaire")}`,
+        referenceType: "INVENTORY_SESSION",
+        referenceId: sessionRef,
+        createdById: input.createdById ?? null,
+      });
+
+      adjustedLines.push(result);
+    }
+
+    return {
+      sessionNumber: sessionRef,
+      adjustedCount: adjustedLines.length,
+      lines: adjustedLines,
+    };
+  });
 }
 
 export async function adjustStock(input: {

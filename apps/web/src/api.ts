@@ -22,6 +22,10 @@ import type {
   SalesInvoiceRecord,
   StockLevelRecord,
   StockMovementRecord,
+  StockSummaryMetrics,
+  StockMovementBatchInput,
+  StockTransferInput,
+  StockInventorySessionInput,
   SupplierRecord,
   UserRecord,
   WarehouseRecord,
@@ -47,7 +51,7 @@ function normalizeApiBase(baseUrl: string) {
   return baseUrl.replace(/\/$/, "");
 }
 
-function buildUrl(baseUrl: string, path: string, query?: Record<string, string | boolean | undefined>) {
+function buildUrl(baseUrl: string, path: string, query?: Record<string, string | number | boolean | undefined>) {
   const url = new URL(`${normalizeApiBase(baseUrl)}${path}`);
 
   if (query) {
@@ -65,7 +69,7 @@ async function request<T>(
   baseUrl: string,
   path: string,
   init?: RequestInit,
-  query?: Record<string, string | boolean | undefined>,
+  query?: Record<string, string | number | boolean | undefined>,
   authToken?: string | null,
 ): Promise<T> {
   const response = await fetch(buildUrl(baseUrl, path, query), {
@@ -92,7 +96,7 @@ async function request<T>(
 async function requestBlob(
   baseUrl: string,
   path: string,
-  query?: Record<string, string | boolean | undefined>,
+  query?: Record<string, string | number | boolean | undefined>,
   authToken?: string | null,
 ): Promise<Blob> {
   const response = await fetch(buildUrl(baseUrl, path, query), {
@@ -140,6 +144,8 @@ export function createApi(baseUrl: string, authToken?: string | null) {
       request<void>(normalizedBaseUrl, `/api/clients/${id}`, { method: "DELETE" }, undefined, authToken),
     getSuppliers: (search?: string) =>
       request<SupplierRecord[]>(normalizedBaseUrl, "/api/suppliers", undefined, { search }, authToken),
+    getNextSupplierCode: () =>
+      request<{ code: string }>(normalizedBaseUrl, "/api/suppliers/next-code", undefined, undefined, authToken),
     createSupplier: (payload: Record<string, unknown>) =>
       request<SupplierRecord>(normalizedBaseUrl, "/api/suppliers", {
         method: "POST",
@@ -227,14 +233,62 @@ export function createApi(baseUrl: string, authToken?: string | null) {
       request<void>(normalizedBaseUrl, `/api/products/${id}`, { method: "DELETE" }, undefined, authToken),
     exportProductsCsv: () =>
       requestBlob(normalizedBaseUrl, "/api/products/export/csv", undefined, authToken),
+    getStockSummary: () =>
+      request<StockSummaryMetrics>(normalizedBaseUrl, "/api/stock-summary", undefined, undefined, authToken),
     getStockLevels: (query?: { search?: string; warehouseId?: string; productId?: string; lowStock?: boolean }) =>
       request<StockLevelRecord[]>(normalizedBaseUrl, "/api/stock-levels", undefined, query, authToken),
-    getStockMovements: (query?: { search?: string; warehouseId?: string; productId?: string }) =>
+    getStockMovements: (query?: { search?: string; warehouseId?: string; productId?: string; limit?: number }) =>
       request<StockMovementRecord[]>(normalizedBaseUrl, "/api/stock-movements", undefined, query, authToken),
     adjustStock: (payload: Record<string, unknown>) =>
       request<{ stockLevel: StockLevelRecord; movement: StockMovementRecord }>(
         normalizedBaseUrl,
         "/api/stock-adjustments",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        undefined,
+        authToken,
+      ),
+    createStockMovementBatch: (payload: StockMovementBatchInput) =>
+      request<Array<{ stockLevel: StockLevelRecord; movement: StockMovementRecord }>>(
+        normalizedBaseUrl,
+        "/api/stock-movements/batch",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        undefined,
+        authToken,
+      ),
+    createStockTransfer: (payload: StockTransferInput) =>
+      request<{
+        transferNumber: string;
+        sourceWarehouseName: string;
+        destinationWarehouseName: string;
+        itemsTransferred: number;
+        movements: Array<{
+          out: { stockLevel: StockLevelRecord; movement: StockMovementRecord };
+          in: { stockLevel: StockLevelRecord; movement: StockMovementRecord };
+        }>;
+      }>(
+        normalizedBaseUrl,
+        "/api/stock-transfers",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        undefined,
+        authToken,
+      ),
+    createStockInventorySession: (payload: StockInventorySessionInput) =>
+      request<{
+        sessionNumber: string;
+        adjustedCount: number;
+        lines: Array<{ stockLevel: StockLevelRecord; movement: StockMovementRecord }>;
+      }>(
+        normalizedBaseUrl,
+        "/api/stock-inventory",
         {
           method: "POST",
           body: JSON.stringify(payload),

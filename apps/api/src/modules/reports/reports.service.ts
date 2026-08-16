@@ -13,21 +13,18 @@ export async function getSalesReport(filters: {
     search: filters.search,
     clientId: filters.clientId,
     warehouseId: filters.warehouseId,
-  });
-
-  const filtered = invoices.filter((invoice) => {
-    const issueTime = new Date(invoice.issueDate).getTime();
-    return (!filters.dateFrom || issueTime >= filters.dateFrom.getTime()) && (!filters.dateTo || issueTime <= filters.dateTo.getTime());
+    dateFrom: filters.dateFrom,
+    dateTo: filters.dateTo,
   });
 
   return {
     totals: {
-      count: filtered.length,
-      totalAmount: filtered.reduce((sum, item) => sum + item.totalAmount, 0),
-      paidAmount: filtered.reduce((sum, item) => sum + item.paidAmount, 0),
-      balanceAmount: filtered.reduce((sum, item) => sum + item.balanceDue, 0),
+      count: invoices.length,
+      totalAmount: Math.round(invoices.reduce((sum, item) => sum + item.totalAmount, 0) * 100) / 100,
+      paidAmount: Math.round(invoices.reduce((sum, item) => sum + item.paidAmount, 0) * 100) / 100,
+      balanceAmount: Math.round(invoices.reduce((sum, item) => sum + item.balanceDue, 0) * 100) / 100,
     },
-    invoices: filtered,
+    invoices,
   };
 }
 
@@ -42,21 +39,18 @@ export async function getPurchaseReport(filters: {
     search: filters.search,
     supplierId: filters.supplierId,
     warehouseId: filters.warehouseId,
-  });
-
-  const filtered = invoices.filter((invoice) => {
-    const issueTime = new Date(invoice.issueDate).getTime();
-    return (!filters.dateFrom || issueTime >= filters.dateFrom.getTime()) && (!filters.dateTo || issueTime <= filters.dateTo.getTime());
+    dateFrom: filters.dateFrom,
+    dateTo: filters.dateTo,
   });
 
   return {
     totals: {
-      count: filtered.length,
-      totalAmount: filtered.reduce((sum, item) => sum + item.totalAmount, 0),
-      paidAmount: filtered.reduce((sum, item) => sum + item.paidAmount, 0),
-      balanceAmount: filtered.reduce((sum, item) => sum + item.balanceDue, 0),
+      count: invoices.length,
+      totalAmount: Math.round(invoices.reduce((sum, item) => sum + item.totalAmount, 0) * 100) / 100,
+      paidAmount: Math.round(invoices.reduce((sum, item) => sum + item.paidAmount, 0) * 100) / 100,
+      balanceAmount: Math.round(invoices.reduce((sum, item) => sum + item.balanceDue, 0) * 100) / 100,
     },
-    invoices: filtered,
+    invoices,
   };
 }
 
@@ -71,18 +65,15 @@ export async function getPaymentReport(filters: {
     search: filters.search,
     clientId: filters.clientId,
     supplierId: filters.supplierId,
-  });
-
-  const filtered = payments.filter((payment) => {
-    const paymentTime = new Date(payment.paymentDate).getTime();
-    return (!filters.dateFrom || paymentTime >= filters.dateFrom.getTime()) && (!filters.dateTo || paymentTime <= filters.dateTo.getTime());
+    dateFrom: filters.dateFrom,
+    dateTo: filters.dateTo,
   });
 
   return {
-    count: filtered.length,
-    inboundAmount: filtered.filter((item) => item.direction === "INBOUND").reduce((sum, item) => sum + item.amount, 0),
-    outboundAmount: filtered.filter((item) => item.direction === "OUTBOUND").reduce((sum, item) => sum + item.amount, 0),
-    payments: filtered,
+    count: payments.length,
+    inboundAmount: Math.round(payments.filter((item) => item.direction === "INBOUND").reduce((sum, item) => sum + item.amount, 0) * 100) / 100,
+    outboundAmount: Math.round(payments.filter((item) => item.direction === "OUTBOUND").reduce((sum, item) => sum + item.amount, 0) * 100) / 100,
+    payments,
   };
 }
 

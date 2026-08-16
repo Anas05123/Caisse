@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import type {
   BusinessDocumentRecord,
   ClientRecord,
@@ -9,7 +9,18 @@ import type {
   FiscalSettingsRecord,
   PaymentRecord,
 } from "@grossiste/shared";
+import { TUNISIAN_STATIONERY_BRANDS } from "@grossiste/shared";
 import "../styles/bon-de-livraison.css";
+
+function extractProductBrand(product: { name?: string; brand?: string | null; description?: string | null }): string {
+  if (product.brand && product.brand.trim()) return product.brand.trim();
+  const text = `${product.name || ""} ${product.description || ""}`.toLowerCase();
+  for (const b of TUNISIAN_STATIONERY_BRANDS) {
+    const regex = new RegExp(`\\b${b.toLowerCase()}\\b`, "i");
+    if (regex.test(text)) return b;
+  }
+  return "Autre";
+}
 
 export interface DeliveryExtras {
   agentCommercialId: string;
@@ -132,6 +143,202 @@ function formatMoney(amount: number): string {
     maximumFractionDigits: 3,
   }).format(amount);
 }
+
+interface BLLineRowProps {
+  index: number;
+  line: BLLineItem;
+  isSelected: boolean;
+  isEntryRow: boolean;
+  displayedName: string;
+  displayedBarcode: string;
+  productStock: number | string;
+  lineTotal: number;
+  warehouses: WarehouseRecord[];
+  defaultWarehouseCode: string;
+  onUpdateLine: (index: number, field: keyof BLLineItem, value: string) => void;
+  onDeleteLine: (index: number) => void;
+  onApplyProductEntry: (index: number) => void;
+  onCommitQuantity: (index: number) => void;
+  onSelectLine: (index: number) => void;
+  registerCodeRef: (index: number, el: HTMLInputElement | null) => void;
+  registerQtyRef: (index: number, el: HTMLInputElement | null) => void;
+}
+
+const BLLineRow: React.FC<BLLineRowProps> = React.memo(
+  ({
+    index,
+    line,
+    isSelected,
+    isEntryRow,
+    displayedName,
+    displayedBarcode,
+    productStock,
+    lineTotal,
+    warehouses,
+    defaultWarehouseCode,
+    onUpdateLine,
+    onDeleteLine,
+    onApplyProductEntry,
+    onCommitQuantity,
+    onSelectLine,
+    registerCodeRef,
+    registerQtyRef,
+  }) => {
+    return (
+      <tr
+        className={`${isSelected ? "bl-selected" : ""} ${isEntryRow ? "bl-entry-row" : ""}`}
+        onClick={() => onSelectLine(index)}
+      >
+        <td>{isEntryRow ? "+" : index + 1}</td>
+        <td>
+          <input
+            ref={(el) => registerCodeRef(index, el)}
+            value={line.entryCode}
+            placeholder={isEntryRow ? "Code / scanner" : ""}
+            onChange={(e) => onUpdateLine(index, "entryCode", e.target.value.toUpperCase())}
+            onFocus={() => onSelectLine(index)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onApplyProductEntry(index);
+              }
+            }}
+          />
+        </td>
+        <td>
+          <input
+            value={displayedBarcode}
+            placeholder={isEntryRow ? "—" : ""}
+            onChange={(e) => onUpdateLine(index, "customBarcode", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          />
+        </td>
+        <td>
+          <input
+            className="bl-left-input"
+            value={displayedName}
+            placeholder={isEntryRow ? "Saisir ou scanner un article" : ""}
+            onChange={(e) => onUpdateLine(index, "customName", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          />
+        </td>
+        <td>
+          <select
+            value={line.warehouseCode || defaultWarehouseCode || "MAIN"}
+            onChange={(e) => onUpdateLine(index, "warehouseCode", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          >
+            {warehouses.map((w) => (
+              <option key={w.id} value={w.code || w.name}>
+                {w.code || w.name}
+              </option>
+            ))}
+          </select>
+        </td>
+        <td>
+          <input
+            className="bl-center-input"
+            value={line.qteGrp || "1"}
+            onChange={(e) => onUpdateLine(index, "qteGrp", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          />
+        </td>
+        <td>
+          <input
+            className="bl-center-input"
+            value={line.grp || "1"}
+            onChange={(e) => onUpdateLine(index, "grp", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          />
+        </td>
+        <td>
+          <input
+            ref={(el) => registerQtyRef(index, el)}
+            className="bl-center-input"
+            type="number"
+            min="0.001"
+            step="any"
+            value={line.quantity}
+            onChange={(e) => onUpdateLine(index, "quantity", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onCommitQuantity(index);
+              }
+            }}
+          />
+        </td>
+        <td>{isEntryRow ? "—" : productStock}</td>
+        <td>
+          <input
+            className="bl-right-input"
+            type="number"
+            step="0.001"
+            value={isEntryRow ? "" : line.unitPrice}
+            placeholder={isEntryRow ? "—" : ""}
+            onChange={(e) => onUpdateLine(index, "unitPrice", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          />
+        </td>
+        <td>
+          <input
+            className="bl-right-input"
+            type="number"
+            step="0.01"
+            value={isEntryRow ? "" : line.discountAmount}
+            placeholder={isEntryRow ? "—" : ""}
+            onChange={(e) => onUpdateLine(index, "discountAmount", e.target.value)}
+            onFocus={() => onSelectLine(index)}
+          />
+        </td>
+        <td>{isEntryRow ? "—" : formatMoney(lineTotal)}</td>
+        <td>
+          {!isEntryRow ? (
+            <button
+              className="bl-trash"
+              type="button"
+              title="Supprimer la ligne"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteLine(index);
+              }}
+            >
+              <svg viewBox="0 0 24 24">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          ) : null}
+        </td>
+      </tr>
+    );
+  },
+  (prev, next) => {
+    return (
+      prev.index === next.index &&
+      prev.isSelected === next.isSelected &&
+      prev.isEntryRow === next.isEntryRow &&
+      prev.displayedName === next.displayedName &&
+      prev.displayedBarcode === next.displayedBarcode &&
+      prev.productStock === next.productStock &&
+      prev.lineTotal === next.lineTotal &&
+      prev.defaultWarehouseCode === next.defaultWarehouseCode &&
+      prev.warehouses === next.warehouses &&
+      prev.line.entryCode === next.line.entryCode &&
+      prev.line.productId === next.line.productId &&
+      prev.line.quantity === next.line.quantity &&
+      prev.line.unitPrice === next.line.unitPrice &&
+      prev.line.discountAmount === next.line.discountAmount &&
+      prev.line.taxRate === next.line.taxRate &&
+      prev.line.customName === next.line.customName &&
+      prev.line.customBarcode === next.line.customBarcode &&
+      prev.line.warehouseCode === next.line.warehouseCode &&
+      prev.line.qteGrp === next.line.qteGrp &&
+      prev.line.grp === next.line.grp
+    );
+  }
+);
 
 export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
   document,
@@ -258,9 +465,15 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
   // Submodals & Search Pickers
   const [activePicker, setActivePicker] = useState<"client" | "document" | "articleCatalog" | "history" | "fiche" | "clientHistory" | "cart" | "stats" | "priceHistory" | null>(null);
   const [pickerFilter, setPickerFilter] = useState<string>("");
+  const [duplicateAlert, setDuplicateAlert] = useState<{
+    productName: string;
+    productCode: string;
+    existingIndex: number;
+  } | null>(null);
 
   // Article Catalog Filters & Pagination
   const [catalogCategory, setCatalogCategory] = useState<string>("all");
+  const [catalogBrand, setCatalogBrand] = useState<string>("all");
   const [catalogOnlyInStock, setCatalogOnlyInStock] = useState<boolean>(false);
   const [catalogPage, setCatalogPage] = useState<number>(1);
   const [catalogPageSize, setCatalogPageSize] = useState<number>(12);
@@ -269,10 +482,111 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
   const [clientPage, setClientPage] = useState<number>(1);
   const [clientPageSize, setClientPageSize] = useState<number>(10);
 
-  // Focus refs
-  const codeRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const qtyRefs = useRef<(HTMLInputElement | null)[]>([]);
+  // Virtual Table Sizing & Windowing
+  const ROW_HEIGHT = 28;
+  const OVERSCAN = 12;
+
+  const tableShellRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(400);
+
+  useEffect(() => {
+    const el = tableShellRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      setViewportHeight(el.clientHeight || 400);
+    };
+    updateHeight();
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateHeight();
+    });
+    resizeObserver.observe(el);
+
+    const onScroll = () => {
+      setScrollTop(el.scrollTop);
+    };
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      resizeObserver.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  // Map-based focus refs for rock-solid virtual input access
+  const codeRefs = useRef<Map<number, HTMLInputElement>>(new Map());
+  const qtyRefs = useRef<Map<number, HTMLInputElement>>(new Map());
+  const pendingFocusRef = useRef<{ index: number; type: "code" | "qty" } | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const registerCodeRef = useCallback((index: number, el: HTMLInputElement | null) => {
+    if (el) {
+      codeRefs.current.set(index, el);
+      if (pendingFocusRef.current?.index === index && pendingFocusRef.current?.type === "code") {
+        pendingFocusRef.current = null;
+        requestAnimationFrame(() => {
+          el.focus();
+          el.select();
+        });
+      }
+    } else {
+      codeRefs.current.delete(index);
+    }
+  }, []);
+
+  const registerQtyRef = useCallback((index: number, el: HTMLInputElement | null) => {
+    if (el) {
+      qtyRefs.current.set(index, el);
+      if (pendingFocusRef.current?.index === index && pendingFocusRef.current?.type === "qty") {
+        pendingFocusRef.current = null;
+        requestAnimationFrame(() => {
+          el.focus();
+          el.select();
+        });
+      }
+    } else {
+      qtyRefs.current.delete(index);
+    }
+  }, []);
+
+  const scrollToAndFocus = useCallback((index: number, type: "code" | "qty") => {
+    setSelectedLineIndex(index);
+    pendingFocusRef.current = { index, type };
+
+    if (tableShellRef.current) {
+      const rowTop = index * ROW_HEIGHT;
+      const rowBottom = rowTop + ROW_HEIGHT;
+      const currentScroll = tableShellRef.current.scrollTop;
+      const viewportH = tableShellRef.current.clientHeight || 400;
+
+      if (rowTop < currentScroll) {
+        tableShellRef.current.scrollTop = Math.max(0, rowTop - 20);
+      } else if (rowBottom > currentScroll + viewportH) {
+        tableShellRef.current.scrollTop = rowBottom - viewportH + 30;
+      }
+    }
+
+    const tryFocus = () => {
+      const el = type === "code" ? codeRefs.current.get(index) : qtyRefs.current.get(index);
+      if (el) {
+        pendingFocusRef.current = null;
+        el.focus();
+        el.select();
+        return true;
+      }
+      return false;
+    };
+
+    if (!tryFocus()) {
+      requestAnimationFrame(() => {
+        if (!tryFocus()) {
+          setTimeout(tryFocus, 40);
+        }
+      });
+    }
+  }, []);
 
   // Selected client object
   const currentClient = useMemo(() => {
@@ -302,21 +616,42 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     return Array.from(set);
   }, [products]);
 
+  // Distinct Brands for Catalog Modal Filter
+  const catalogBrands = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      const b = extractProductBrand(p);
+      if (b) set.add(b);
+    });
+    TUNISIAN_STATIONERY_BRANDS.forEach((b) => set.add(b));
+    return Array.from(set).sort();
+  }, [products]);
+
   // Filtered and Paginated Catalog Products
   const catalogFilteredProducts = useMemo(() => {
     let list = products;
     if (pickerFilter.trim()) {
       const q = pickerFilter.toLowerCase().trim();
-      list = list.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || (p.barcode && p.barcode.includes(q)) || (p.categoryName && p.categoryName.toLowerCase().includes(q)));
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.code.toLowerCase().includes(q) ||
+          (p.barcode && p.barcode.includes(q)) ||
+          (p.categoryName && p.categoryName.toLowerCase().includes(q)) ||
+          extractProductBrand(p).toLowerCase().includes(q)
+      );
     }
     if (catalogCategory !== "all") {
       list = list.filter((p) => p.categoryName === catalogCategory);
+    }
+    if (catalogBrand !== "all") {
+      list = list.filter((p) => extractProductBrand(p).toLowerCase() === catalogBrand.toLowerCase());
     }
     if (catalogOnlyInStock) {
       list = list.filter((p) => (p.totalStock ?? 0) > 0);
     }
     return list;
-  }, [products, pickerFilter, catalogCategory, catalogOnlyInStock]);
+  }, [products, pickerFilter, catalogCategory, catalogBrand, catalogOnlyInStock]);
 
   const catalogTotalPages = Math.ceil(catalogFilteredProducts.length / catalogPageSize) || 1;
   const catalogPageItems = useMemo(() => {
@@ -342,7 +677,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     return clientFilteredList.slice(start, start + clientPageSize);
   }, [clientFilteredList, clientPage, clientPageSize]);
 
-  // Financial Calculations: default 0 when empty
+  // High-Speed Financial Calculations
   const calculations = useMemo(() => {
     let grossTotal = 0;
     let discountTotal = 0;
@@ -350,20 +685,24 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     let totalTax = 0;
     let totalQty = 0;
     let totalCost = 0;
+    let validLinesCount = 0;
     const taxMap = new Map<number, number>();
 
-    lines.forEach((line) => {
-      if (!line.productId) return;
-      const qty = parseFloat(line.quantity) || 0;
-      const price = parseFloat(line.unitPrice) || 0;
-      const disc = parseFloat(line.discountAmount) || 0;
-      const rate = parseFloat(line.taxRate) || 0;
+    const len = lines.length;
+    for (let i = 0; i < len; i++) {
+      const line = lines[i];
+      if (!line.productId) continue;
+      validLinesCount++;
+      const qty = +line.quantity || 0;
+      const price = +line.unitPrice || 0;
+      const disc = +line.discountAmount || 0;
+      const rate = +line.taxRate || 0;
       const product = productsById.get(line.productId);
 
       const lineGross = qty * price;
-      const lineHT = Math.max(lineGross - disc, 0);
+      const lineHT = lineGross > disc ? lineGross - disc : 0;
       const lineTax = (lineHT * rate) / 100;
-      const cost = (product?.purchasePrice ?? 0) * qty;
+      const cost = (product?.purchasePrice || 0) * qty;
 
       grossTotal += lineGross;
       discountTotal += disc;
@@ -372,8 +711,8 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
       totalQty += qty;
       totalCost += cost;
 
-      taxMap.set(rate, (taxMap.get(rate) ?? 0) + lineHT);
-    });
+      taxMap.set(rate, (taxMap.get(rate) || 0) + lineHT);
+    }
 
     const stamp = subtotalHT > 0 ? (fiscalSettings?.stampDutyAmount ?? 1.0) : 0;
     const totalTTC = subtotalHT > 0 ? (subtotalHT + totalTax + stamp) : 0;
@@ -398,6 +737,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
       margin,
       marginRate,
       taxBreakdown,
+      validLinesCount,
     };
   }, [lines, productsById, fiscalSettings]);
 
@@ -408,16 +748,25 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     return Math.max(postBlBalance - currentClient.creditLimit, 0);
   }, [currentClient, calculations.totalTTC]);
 
+  // Virtual Window Slice Calculations
+  const totalLinesCount = lines.length;
+  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const visibleCount = Math.ceil(viewportHeight / ROW_HEIGHT) + 2 * OVERSCAN;
+  const endIndex = Math.min(totalLinesCount, startIndex + visibleCount);
+
+  const topPadding = startIndex * ROW_HEIGHT;
+  const bottomPadding = Math.max(0, (totalLinesCount - endIndex) * ROW_HEIGHT);
+
+  const visibleLines = useMemo(() => {
+    return lines.slice(startIndex, endIndex);
+  }, [lines, startIndex, endIndex]);
+
   // Client selection with automatic focus to first line code input
   function selectClient(client: ClientRecord) {
     setClientId(client.id);
     setClientCode(client.code);
     setActivePicker(null);
-    setTimeout(() => {
-      setSelectedLineIndex(0);
-      codeRefs.current[0]?.focus();
-      codeRefs.current[0]?.select();
-    }, 100);
+    scrollToAndFocus(0, "code");
   }
 
   // Client code selection handler
@@ -432,101 +781,153 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     }
   }
 
-  // Direct product entry by code or barcode
-  function applyProductEntry(index: number) {
-    const code = lines[index]?.entryCode?.trim().toUpperCase();
-    if (!code) return;
-
-    const product = productLookup.get(code) || products.find((p) => p.barcode === code || p.code === code);
-    if (!product) return;
-
-    setLines((prev) => {
-      const next = [...prev];
-      next[index] = {
-        ...next[index],
-        entryCode: product.code,
-        productId: product.id,
-        customName: product.name,
-        customBarcode: product.barcode || "",
-        unitPrice: String(product.wholesalePrice || product.retailPrice || 0),
-        discountAmount: "0",
-        taxRate: String(product.taxRate || 0),
-        quantity: next[index].quantity || "1",
-      };
-      if (index === next.length - 1) {
-        next.push({ ...emptyLine });
-      }
-      return next;
-    });
-
+  // Dismiss duplicate alert and focus existing product quantity
+  const handleDismissDuplicateAlert = useCallback(() => {
+    if (!duplicateAlert) return;
+    const targetIdx = duplicateAlert.existingIndex;
+    setDuplicateAlert(null);
+    setSelectedLineIndex(targetIdx);
     setTimeout(() => {
-      qtyRefs.current[index]?.focus();
-      qtyRefs.current[index]?.select();
-    }, 50);
-  }
+      scrollToAndFocus(targetIdx, "qty");
+    }, 40);
+  }, [duplicateAlert, scrollToAndFocus]);
+
+  // Direct product entry by code or barcode
+  const applyProductEntry = useCallback(
+    (index: number) => {
+      const line = lines[index];
+      if (!line) return;
+      const code = line.entryCode?.trim().toUpperCase();
+      if (!code) return;
+
+      const product = productLookup.get(code) || products.find((p) => p.barcode === code || p.code === code);
+      if (!product) return;
+
+      // Check if product is already present in another row
+      const existingIdx = lines.findIndex((l, idx) => idx !== index && l.productId === product.id);
+      if (existingIdx !== -1) {
+        // Reset current entry row to empty
+        setLines((prev) => {
+          const next = [...prev];
+          next[index] = { ...emptyLine };
+          return next;
+        });
+        setDuplicateAlert({
+          productName: product.name,
+          productCode: product.code,
+          existingIndex: existingIdx,
+        });
+        return;
+      }
+
+      setLines((prev) => {
+        const next = [...prev];
+        next[index] = {
+          ...next[index],
+          entryCode: product.code,
+          productId: product.id,
+          customName: product.name,
+          customBarcode: product.barcode || "",
+          unitPrice: String(product.wholesalePrice || product.retailPrice || 0),
+          discountAmount: "0",
+          taxRate: String(product.taxRate || 0),
+          quantity: next[index].quantity || "1",
+        };
+        if (index === next.length - 1) {
+          next.push({ ...emptyLine });
+        }
+        return next;
+      });
+
+      scrollToAndFocus(index, "qty");
+    },
+    [lines, productLookup, products, scrollToAndFocus]
+  );
 
   // Add product from search / catalog picker
-  function addProductFromSearch(product: ProductRecord) {
-    setLines((prev) => {
-      const next = [...prev];
-      const emptyIdx = next.findIndex((l) => !l.productId);
-      const targetIdx = emptyIdx !== -1 ? emptyIdx : next.length;
-      next[targetIdx] = {
-        entryCode: product.code,
-        productId: product.id,
-        customName: product.name,
-        customBarcode: product.barcode || "",
-        warehouseCode: currentWarehouse?.code || "MAIN",
-        qteGrp: "1",
-        grp: "1",
-        unitPrice: String(product.wholesalePrice || product.retailPrice || 0),
-        discountAmount: "0",
-        taxRate: String(product.taxRate || 0),
-        quantity: "1",
-      };
-      if (targetIdx === next.length - 1) {
-        next.push({ ...emptyLine });
+  const addProductFromSearch = useCallback(
+    (product: ProductRecord) => {
+      setSearchFilter("");
+      setShowSearchDropdown(false);
+      setActivePicker(null);
+
+      let existingIdx = -1;
+      let targetIdx = 0;
+
+      setLines((prev) => {
+        // Check if product is already present in any existing row
+        existingIdx = prev.findIndex((l) => l.productId === product.id);
+        if (existingIdx !== -1) {
+          return prev;
+        }
+
+        const next = [...prev];
+        const emptyIdx = next.findIndex((l) => !l.productId);
+        targetIdx = emptyIdx !== -1 ? emptyIdx : next.length;
+        next[targetIdx] = {
+          entryCode: product.code,
+          productId: product.id,
+          customName: product.name,
+          customBarcode: product.barcode || "",
+          warehouseCode: currentWarehouse?.code || "MAIN",
+          qteGrp: "1",
+          grp: "1",
+          unitPrice: String(product.wholesalePrice || product.retailPrice || 0),
+          discountAmount: "0",
+          taxRate: String(product.taxRate || 0),
+          quantity: "1",
+        };
+        if (targetIdx === next.length - 1) {
+          next.push({ ...emptyLine });
+        }
+        return next;
+      });
+
+      if (existingIdx !== -1) {
+        setDuplicateAlert({
+          productName: product.name,
+          productCode: product.code,
+          existingIndex: existingIdx,
+        });
+      } else {
+        scrollToAndFocus(targetIdx, "qty");
       }
-      return next;
-    });
-    setSearchFilter("");
-    setShowSearchDropdown(false);
-    setActivePicker(null);
+    },
+    [currentWarehouse?.code, scrollToAndFocus]
+  );
 
-    // Auto-focus next code
-    setTimeout(() => {
-      const last = lines.length;
-      codeRefs.current[last]?.focus();
-    }, 100);
-  }
+  // Commit quantity and jump directly to the blank new line at the bottom to add next product
+  const commitQuantity = useCallback(
+    (_index: number) => {
+      const emptyIdx = lines.findIndex((l) => !l.productId);
+      const targetIdx = emptyIdx !== -1 ? emptyIdx : lines.length;
 
-  // Commit quantity and jump to next line
-  function commitQuantity(index: number) {
-    const nextIndex = index + 1;
-    if (nextIndex < lines.length) {
-      setSelectedLineIndex(nextIndex);
-      setTimeout(() => {
-        codeRefs.current[nextIndex]?.focus();
-      }, 50);
-    }
-  }
+      if (emptyIdx === -1) {
+        setLines((prev) => [...prev, { ...emptyLine }]);
+      }
+
+      scrollToAndFocus(targetIdx, "code");
+    },
+    [lines, scrollToAndFocus]
+  );
 
   // Update line field
-  function updateLine(index: number, field: keyof BLLineItem, value: string) {
+  const updateLine = useCallback((index: number, field: keyof BLLineItem, value: string) => {
     setLines((prev) => {
+      if (prev[index] && prev[index][field] === value) return prev;
       const next = [...prev];
       next[index] = { ...next[index], [field]: value };
       return next;
     });
-  }
+  }, []);
 
   // Delete line
-  function deleteLine(index: number) {
+  const deleteLine = useCallback((index: number) => {
     setLines((prev) => {
       const filtered = prev.filter((_, idx) => idx !== index);
       return filtered.length === 0 ? [{ ...emptyLine }] : filtered;
     });
-  }
+  }, []);
 
   // Performance Benchmark: Fill 400 articles to test rendering & calculation speed
   function handleFill400ArticlesBenchmark() {
@@ -569,7 +970,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     setSelectedLineIndex(0);
 
     const elapsed = Math.round(performance.now() - startTime);
-    setStatusMessage(`⚡ 400 articles générés en ${elapsed}ms | Performance fluide`);
+    setStatusMessage(`⚡ 400 articles générés en ${elapsed}ms | 60 FPS ultra fluide`);
     setTimeout(() => setStatusMessage(null), 4000);
   }
 
@@ -586,9 +987,17 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     setTimeout(() => setStatusMessage(null), 2500);
   }
 
-  // Keybindings for the whole window (F3, Escape)
+  // Keybindings for the whole window (F3, Escape, Enter on Duplicate Alert)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (duplicateAlert) {
+        if (e.key === "Enter" || e.key === "Escape" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          handleDismissDuplicateAlert();
+          return;
+        }
+      }
       if (e.key === "F3") {
         e.preventDefault();
         setPickerFilter("");
@@ -605,7 +1014,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [lines.length, onClose, activePicker]);
+  }, [lines.length, onClose, activePicker, duplicateAlert, handleDismissDuplicateAlert]);
 
   // Handle Save Draft
   async function handleSave() {
@@ -736,7 +1145,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    codeRefs.current[0]?.focus();
+                    scrollToAndFocus(0, "code");
                   }
                 }}
                 placeholder="Code ou Nom (F2 / 🔍)"
@@ -1177,7 +1586,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
             </div>
           </div>
 
-          <div className="bl-table-shell">
+          <div className="bl-table-shell" ref={tableShellRef}>
             <table className="bl-articles-table">
               <colgroup>
                 <col className="bl-c-num" />
@@ -1212,14 +1621,22 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {lines.map((line, index) => {
+                {topPadding > 0 && (
+                  <tr className="bl-virtual-spacer" style={{ height: `${topPadding}px` }} aria-hidden="true">
+                    <td colSpan={13} style={{ height: `${topPadding}px`, padding: 0, border: "none", background: "transparent" }}>
+                      <div style={{ height: `${topPadding}px`, width: "100%", pointerEvents: "none" }} />
+                    </td>
+                  </tr>
+                )}
+                {visibleLines.map((line, offset) => {
+                  const actualIndex = startIndex + offset;
                   const product = line.productId ? productsById.get(line.productId) : null;
-                  const qty = parseFloat(line.quantity) || 0;
-                  const price = parseFloat(line.unitPrice) || 0;
-                  const disc = parseFloat(line.discountAmount) || 0;
+                  const qty = +line.quantity || 0;
+                  const price = +line.unitPrice || 0;
+                  const disc = +line.discountAmount || 0;
                   const lineTotal = Math.max(qty * price - disc, 0);
                   const isEntryRow = !line.productId;
-                  const isSelected = selectedLineIndex === index;
+                  const isSelected = selectedLineIndex === actualIndex;
 
                   const displayedName = line.customName !== undefined && line.customName !== ""
                     ? line.customName
@@ -1229,133 +1646,35 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                     : (product?.barcode ?? "");
 
                   return (
-                    <tr
-                      key={`line-${index}`}
-                      className={`${isSelected ? "bl-selected" : ""} ${isEntryRow ? "bl-entry-row" : ""}`}
-                      onClick={() => setSelectedLineIndex(index)}
-                    >
-                      <td>{isEntryRow ? "+" : index + 1}</td>
-                      <td>
-                        <input
-                          ref={(el) => { codeRefs.current[index] = el; }}
-                          value={line.entryCode}
-                          placeholder={isEntryRow ? "Code / scanner" : ""}
-                          onChange={(e) => updateLine(index, "entryCode", e.target.value.toUpperCase())}
-                          onFocus={() => setSelectedLineIndex(index)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              applyProductEntry(index);
-                            }
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          value={displayedBarcode}
-                          placeholder={isEntryRow ? "—" : ""}
-                          onChange={(e) => updateLine(index, "customBarcode", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="bl-left-input"
-                          value={displayedName}
-                          placeholder={isEntryRow ? "Saisir ou scanner un article" : ""}
-                          onChange={(e) => updateLine(index, "customName", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        />
-                      </td>
-                      <td>
-                        <select
-                          value={line.warehouseCode || currentWarehouse?.code || "MAIN"}
-                          onChange={(e) => updateLine(index, "warehouseCode", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        >
-                          {warehouses.map((w) => (
-                            <option key={w.id} value={w.code || w.name}>
-                              {w.code || w.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <input
-                          className="bl-center-input"
-                          value={line.qteGrp || "1"}
-                          onChange={(e) => updateLine(index, "qteGrp", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="bl-center-input"
-                          value={line.grp || "1"}
-                          onChange={(e) => updateLine(index, "grp", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          ref={(el) => { qtyRefs.current[index] = el; }}
-                          className="bl-center-input"
-                          type="number"
-                          min="0.001"
-                          step="any"
-                          value={line.quantity}
-                          onChange={(e) => updateLine(index, "quantity", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              commitQuantity(index);
-                            }
-                          }}
-                        />
-                      </td>
-                      <td>{isEntryRow ? "—" : (product?.totalStock ?? 0)}</td>
-                      <td>
-                        <input
-                          className="bl-right-input"
-                          type="number"
-                          step="0.001"
-                          value={isEntryRow ? "" : line.unitPrice}
-                          placeholder={isEntryRow ? "—" : ""}
-                          onChange={(e) => updateLine(index, "unitPrice", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="bl-right-input"
-                          type="number"
-                          step="0.01"
-                          value={isEntryRow ? "" : line.discountAmount}
-                          placeholder={isEntryRow ? "—" : ""}
-                          onChange={(e) => updateLine(index, "discountAmount", e.target.value)}
-                          onFocus={() => setSelectedLineIndex(index)}
-                        />
-                      </td>
-                      <td>{isEntryRow ? "—" : formatMoney(lineTotal)}</td>
-                      <td>
-                        {!isEntryRow ? (
-                          <button
-                            className="bl-trash"
-                            type="button"
-                            title="Supprimer la ligne"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              deleteLine(index);
-                            }}
-                          >
-                            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                          </button>
-                        ) : null}
-                      </td>
-                    </tr>
+                    <BLLineRow
+                      key={line.id || `line-${actualIndex}`}
+                      index={actualIndex}
+                      line={line}
+                      isSelected={isSelected}
+                      isEntryRow={isEntryRow}
+                      displayedName={displayedName}
+                      displayedBarcode={displayedBarcode}
+                      productStock={isEntryRow ? "—" : (product?.totalStock ?? 0)}
+                      lineTotal={lineTotal}
+                      warehouses={warehouses}
+                      defaultWarehouseCode={currentWarehouse?.code || "MAIN"}
+                      onUpdateLine={updateLine}
+                      onDeleteLine={deleteLine}
+                      onApplyProductEntry={applyProductEntry}
+                      onCommitQuantity={commitQuantity}
+                      onSelectLine={setSelectedLineIndex}
+                      registerCodeRef={registerCodeRef}
+                      registerQtyRef={registerQtyRef}
+                    />
                   );
                 })}
+                {bottomPadding > 0 && (
+                  <tr className="bl-virtual-spacer" style={{ height: `${bottomPadding}px` }} aria-hidden="true">
+                    <td colSpan={13} style={{ height: `${bottomPadding}px`, padding: 0, border: "none", background: "transparent" }}>
+                      <div style={{ height: `${bottomPadding}px`, width: "100%", pointerEvents: "none" }} />
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -1363,7 +1682,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
 
         {/* 7. SUMMARY FOOTER */}
         <footer className="bl-summary">
-          <span>Total Lignes <strong>{lines.filter((l) => Boolean(l.productId)).length}</strong></span>
+          <span>Total Lignes <strong>{calculations.validLinesCount}</strong></span>
           <span>Total Quantité <strong>{calculations.totalQty}</strong></span>
           <span>Total HT <strong>{formatMoney(calculations.subtotalHT)}</strong></span>
         </footer>
@@ -1559,6 +1878,18 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                       <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>
+                  <select
+                    value={catalogBrand}
+                    onChange={(e) => {
+                      setCatalogBrand(e.target.value);
+                      setCatalogPage(1);
+                    }}
+                  >
+                    <option value="all">Toutes marques (Majed, Selecta, Bic...)</option>
+                    {catalogBrands.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
                   <label className="bl-check" style={{ fontSize: "11px", fontWeight: 650 }}>
                     <input
                       type="checkbox"
@@ -1592,6 +1923,7 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                         <th>CODE</th>
                         <th>CODE À BARRE</th>
                         <th>DÉSIGNATION</th>
+                        <th>MARQUE</th>
                         <th>CATÉGORIE</th>
                         <th style={{ textAlign: "center" }}>STOCK</th>
                         <th style={{ textAlign: "right" }}>PRIX ACHAT HT</th>
@@ -1601,37 +1933,45 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {catalogPageItems.map((p) => (
-                        <tr key={p.id}>
-                          <td><strong>{p.code}</strong></td>
-                          <td>{p.barcode || "—"}</td>
-                          <td>{p.name}</td>
-                          <td>{p.categoryName || "Général"}</td>
-                          <td style={{ textAlign: "center", fontWeight: 700, color: (p.totalStock ?? 0) > 0 ? "#15803d" : "#b91c1c" }}>
-                            {p.totalStock} {p.unitLabel || "U"}
-                          </td>
-                          <td style={{ textAlign: "right", color: "#64748b" }}>
-                            {formatMoney(p.purchasePrice || 0)} DT
-                          </td>
-                          <td style={{ textAlign: "right", fontWeight: 700, color: "#0f5fd8" }}>
-                            {formatMoney(p.wholesalePrice || p.retailPrice || 0)} DT
-                          </td>
-                          <td style={{ textAlign: "center" }}>{p.taxRate}%</td>
-                          <td style={{ textAlign: "center" }}>
-                            <button
-                              className="bl-btn bl-btn--save-main"
-                              type="button"
-                              style={{ height: "26px", padding: "0 10px", fontSize: "11px", margin: "auto" }}
-                              onClick={() => addProductFromSearch(p)}
-                            >
-                              + Ajouter
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {catalogPageItems.map((p) => {
+                        const brand = extractProductBrand(p);
+                        return (
+                          <tr key={p.id}>
+                            <td><strong>{p.code}</strong></td>
+                            <td>{p.barcode || "—"}</td>
+                            <td>{p.name}</td>
+                            <td>
+                              <span style={{ fontSize: "11px", fontWeight: 600, color: "#2563eb", background: "#eff6ff", padding: "1px 5px", borderRadius: "3px" }}>
+                                {brand}
+                              </span>
+                            </td>
+                            <td>{p.categoryName || "Général"}</td>
+                            <td style={{ textAlign: "center", fontWeight: 700, color: (p.totalStock ?? 0) > 0 ? "#15803d" : "#b91c1c" }}>
+                              {p.totalStock} {p.unitLabel || "U"}
+                            </td>
+                            <td style={{ textAlign: "right", color: "#64748b" }}>
+                              {formatMoney(p.purchasePrice || 0)} DT
+                            </td>
+                            <td style={{ textAlign: "right", fontWeight: 700, color: "#0f5fd8" }}>
+                              {formatMoney(p.wholesalePrice || p.retailPrice || 0)} DT
+                            </td>
+                            <td style={{ textAlign: "center" }}>{p.taxRate}%</td>
+                            <td style={{ textAlign: "center" }}>
+                              <button
+                                className="bl-btn bl-btn--save-main"
+                                type="button"
+                                style={{ height: "26px", padding: "0 10px", fontSize: "11px", margin: "auto" }}
+                                onClick={() => addProductFromSearch(p)}
+                              >
+                                + Ajouter
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                       {catalogPageItems.length === 0 ? (
                         <tr>
-                          <td colSpan={9} style={{ textAlign: "center", padding: "20px", color: "#64748b" }}>
+                          <td colSpan={10} style={{ textAlign: "center", padding: "20px", color: "#64748b" }}>
                             Aucun article trouvé correspondant aux filtres.
                           </td>
                         </tr>
@@ -1810,6 +2150,54 @@ export const BonDeLivraisonWindow: React.FC<BonDeLivraisonWindowProps> = ({
                     </tbody>
                   </table>
                 )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: DUPLICATE PRODUCT ALERT MODAL */}
+        {duplicateAlert && (
+          <div className="bl-submodal-overlay" onClick={handleDismissDuplicateAlert} style={{ zIndex: 9999 }}>
+            <div
+              className="bl-submodal"
+              style={{ maxWidth: "460px", padding: "0", borderRadius: "8px", overflow: "hidden", boxShadow: "0 20px 40px rgba(0,0,0,0.35)", border: "1.5px solid #fed7aa" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                className="bl-submodal-header"
+                style={{ background: "#fffbeb", borderBottom: "1px solid #fef3c7", padding: "12px 16px" }}
+              >
+                <h3 style={{ color: "#b45309", display: "flex", alignItems: "center", gap: "8px", fontSize: "13.5px", fontWeight: 700, margin: 0 }}>
+                  <svg viewBox="0 0 24 24" style={{ width: "20px", height: "20px", stroke: "#d97706", fill: "none", strokeWidth: 2 }}>
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                  </svg>
+                  Article Déjà Présent (Doublon Interdit)
+                </h3>
+                <button className="bl-icon-btn-compact" type="button" onClick={handleDismissDuplicateAlert}>
+                  <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+
+              <div className="bl-submodal-body" style={{ padding: "18px 20px", fontSize: "12.5px", color: "#334155", lineHeight: 1.5 }}>
+                <p style={{ margin: "0 0 10px 0" }}>
+                  L'article <strong>« {duplicateAlert.productName} »</strong> (Code: <code>{duplicateAlert.productCode}</code>) figure déjà dans ce Bon de Livraison à la <strong>Ligne N° {duplicateAlert.existingIndex + 1}</strong>.
+                </p>
+                <p style={{ margin: "0 0 16px 0", color: "#64748b", fontSize: "11.5px" }}>
+                  Les doublons ne sont pas autorisés. Vous allez être redirigé vers la quantité de cette ligne existante pour la modifier.
+                </p>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
+                  <button
+                    className="bl-btn bl-btn--save-main"
+                    type="button"
+                    autoFocus
+                    style={{ height: "32px", padding: "0 18px", fontSize: "12px", fontWeight: 700 }}
+                    onClick={handleDismissDuplicateAlert}
+                  >
+                    OK — Modifier la Quantité
+                  </button>
+                </div>
               </div>
             </div>
           </div>

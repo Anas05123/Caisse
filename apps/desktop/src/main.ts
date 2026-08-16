@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from "electron";
+import { autoUpdater } from "electron-updater";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -11,6 +12,49 @@ const defaultConfig: DesktopConfig = {
 };
 
 let currentConfig = defaultConfig;
+
+function setupAutoUpdater(apiBaseUrl: string) {
+  try {
+    if (!app.isPackaged) {
+      return;
+    }
+
+    const updatesUrl = `${apiBaseUrl.replace(/\/+$/, "")}/updates`;
+    autoUpdater.setFeedURL({
+      provider: "generic",
+      url: updatesUrl,
+    });
+
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    autoUpdater.on("update-available", (info) => {
+      console.log(`[AutoUpdater] Update v${info.version} is available. Downloading in background...`);
+    });
+
+    autoUpdater.on("update-downloaded", (info) => {
+      console.log(`[AutoUpdater] Update v${info.version} downloaded. Will install on application quit.`);
+    });
+
+    autoUpdater.on("error", (err) => {
+      console.error("[AutoUpdater] Error:", err.message);
+    });
+
+    setTimeout(() => {
+      void autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+        console.error("[AutoUpdater] Launch check error:", err);
+      });
+    }, 10000);
+
+    setInterval(() => {
+      void autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+        console.error("[AutoUpdater] Periodic check error:", err);
+      });
+    }, 4 * 60 * 60 * 1000).unref();
+  } catch (error) {
+    console.error("[AutoUpdater] Initialization failed:", error);
+  }
+}
 let mainWindowRef: BrowserWindow | null = null;
 let mainWindowPromise: Promise<BrowserWindow> | null = null;
 let loginWindowRef: BrowserWindow | null = null;
@@ -136,6 +180,12 @@ function getWindowSize(section: string | undefined, query: Record<string, string
       // ALL BL's / Existing documents viewer: Increased spacious size 1720px x 980px
       adjustedPreset = { ...preset, width: 1720, height: 980, minWidth: 1320, minHeight: 760, marginX: 12, marginY: 16 };
     }
+  } else if (
+    ((sectionKey === "clients" || sectionKey === "suppliers" || sectionKey === "products") && (query?.view === "new" || query?.view === "edit" || query?.view === "view")) ||
+    (sectionKey === "stock" && Boolean(query?.movementType))
+  ) {
+    // Nouveau Client / Fournisseur / Article / Mouvement Stock: Spacious proportional window
+    adjustedPreset = { width: 1440, height: 860, minWidth: 1200, minHeight: 740, marginX: 16, marginY: 20 };
   }
 
   const width = clampWindowDimension(adjustedPreset.width, workArea.width, adjustedPreset.marginX, adjustedPreset.minWidth);
@@ -189,7 +239,7 @@ function getRendererEntry() {
   if (!app.isPackaged) {
     return {
       mode: "url" as const,
-      value: process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5174",
+      value: process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173",
     };
   }
 
@@ -518,6 +568,7 @@ ipcMain.handle("desktop:save-api-base-url", async (_event, apiBaseUrl: string) =
   new URL(normalizedUrl);
   currentConfig = nextConfig;
   await saveConfig(nextConfig);
+  setupAutoUpdater(normalizedUrl);
 
   return getRuntime();
 });
@@ -621,21 +672,37 @@ ipcMain.handle("desktop:print-html", async (_event, payload: { html: string; tit
 });
 
 ipcMain.handle("desktop:export-pdf-html", async (_event, payload: { html: string; title: string; landscape?: boolean }) => {
-  const previewWindow = await createPrintWindow(payload.html, payload.title);
+  const previewWindow = new BrowserWindow({
+    show: false,
+    width: 1000,
+    height: 1400,
+    backgroundColor: "#ffffff",
+    title: payload.title,
+    webPreferences: {
+      sandbox: false,
+    },
+  });
 
   try {
+    await previewWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(payload.html)}`);
+
     const pdfBuffer = await previewWindow.webContents.printToPDF({
       landscape: Boolean(payload.landscape),
       printBackground: true,
       pageSize: "A4",
-      margins: { top: 12, bottom: 12, left: 10, right: 10 },
+      margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 },
     });
 
-    const result = await dialog.showSaveDialog({
-      title: "Exporter PDF",
+    const parentWindow = BrowserWindow.getFocusedWindow() || mainWindowRef || undefined;
+    const dialogOptions = {
+      title: "Enregistrer le rapport PDF",
       defaultPath: `${payload.title.replace(/[<>:\"/\\\\|?*]+/g, "-")}.pdf`,
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
-    });
+      filters: [{ name: "Document PDF (*.pdf)", extensions: ["pdf"] }],
+    };
+
+    const result = parentWindow
+      ? await dialog.showSaveDialog(parentWindow, dialogOptions)
+      : await dialog.showSaveDialog(dialogOptions);
 
     if (result.canceled || !result.filePath) {
       return { ok: false, canceled: true };
@@ -644,7 +711,9 @@ ipcMain.handle("desktop:export-pdf-html", async (_event, payload: { html: string
     await writeFile(result.filePath, pdfBuffer);
     return { ok: true, canceled: false, filePath: result.filePath };
   } finally {
-    previewWindow.close();
+    if (!previewWindow.isDestroyed()) {
+      previewWindow.close();
+    }
   }
 });
 
@@ -678,6 +747,7 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     currentConfig = await loadConfig();
+    setupAutoUpdater(currentConfig.apiBaseUrl);
     await createLoginWindow();
 
     // Safety net: if the renderer never decides (valid session -> dashboard, no session -> show login),

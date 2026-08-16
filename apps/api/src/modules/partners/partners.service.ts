@@ -406,6 +406,31 @@ export async function deleteClient(id: string) {
   await prisma.client.delete({ where: { id } });
 }
 
+async function nextSupplierCodeTransaction(transaction: Prisma.TransactionClient) {
+  await transaction.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtext('supplier-code-sequence'))
+  `;
+
+  const numericRows = await transaction.$queryRaw<Array<{ code: string }>>`
+    SELECT "code"
+    FROM "Supplier"
+    WHERE "code" ~ '^[0-9]+$'
+      AND CAST("code" AS BIGINT) >= 40100000
+    ORDER BY CAST("code" AS BIGINT) DESC
+    LIMIT 1
+  `;
+
+  const currentValue = numericRows[0]?.code ? Number.parseInt(numericRows[0].code, 10) : 40099999;
+  const nextValue = Number.isFinite(currentValue) ? currentValue + 1 : 40100000;
+  return String(nextValue);
+}
+
+export async function getNextSupplierCode() {
+  return {
+    code: await nextSupplierCodeTransaction(prisma),
+  };
+}
+
 export async function listSuppliers(search?: string) {
   const suppliers = await prisma.supplier.findMany({
     where: search
@@ -442,7 +467,7 @@ export async function listSuppliers(search?: string) {
 }
 
 export async function createSupplier(input: {
-  code: string;
+  code?: string | null;
   companyName: string;
   contactPerson?: string | null;
   phone?: string | null;
@@ -456,19 +481,29 @@ export async function createSupplier(input: {
   notes?: string | null;
   isActive: boolean;
 }) {
-  return prisma.supplier.create({
-    data: {
-      ...input,
-      email: input.email || null,
-      contactPerson: input.contactPerson ?? null,
-      phone: input.phone ?? null,
-      address: input.address ?? null,
-      city: input.city ?? null,
-      region: input.region ?? null,
-      taxRegistration: input.taxRegistration ?? null,
-      paymentTerms: input.paymentTerms ?? null,
-      notes: input.notes ?? null,
-    },
+  return prisma.$transaction(async (transaction) => {
+    const code = input.code?.trim() ? input.code.trim().toUpperCase() : await nextSupplierCodeTransaction(transaction);
+    const existing = await transaction.supplier.findUnique({ where: { code } });
+
+    if (existing) {
+      throw badRequest("Supplier code already exists");
+    }
+
+    return transaction.supplier.create({
+      data: {
+        ...input,
+        code,
+        email: input.email || null,
+        contactPerson: input.contactPerson ?? null,
+        phone: input.phone ?? null,
+        address: input.address ?? null,
+        city: input.city ?? null,
+        region: input.region ?? null,
+        taxRegistration: input.taxRegistration ?? null,
+        paymentTerms: input.paymentTerms ?? null,
+        notes: input.notes ?? null,
+      },
+    });
   });
 }
 
@@ -479,10 +514,13 @@ export async function updateSupplier(id: string, input: Parameters<typeof create
     throw notFound("Supplier not found");
   }
 
+  const code = input.code?.trim() ? input.code.trim().toUpperCase() : existing.code;
+
   return prisma.supplier.update({
     where: { id },
     data: {
       ...input,
+      code,
       email: input.email || null,
       contactPerson: input.contactPerson ?? null,
       phone: input.phone ?? null,

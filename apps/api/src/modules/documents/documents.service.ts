@@ -686,6 +686,12 @@ export async function updateBusinessDocument(
   input: Parameters<typeof createBusinessDocument>[0],
 ) {
   return prisma.$transaction(async (transaction) => {
+    const exists = await lockBusinessDocumentRow(transaction, id);
+
+    if (!exists) {
+      throw notFound("Document not found");
+    }
+
     const existing = await transaction.businessDocument.findUnique({
       where: { id },
     });

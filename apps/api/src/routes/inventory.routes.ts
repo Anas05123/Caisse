@@ -3,12 +3,25 @@ import { Router } from "express";
 import { asyncHandler } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/http.js";
 import { requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
-import { inventoryListQuerySchema, productImportSchema, productInputSchema, stockAdjustmentSchema } from "../modules/inventory/inventory.schemas.js";
+import type { AuthenticatedRequest } from "../modules/auth/auth.types.js";
+import {
+  inventoryListQuerySchema,
+  productImportSchema,
+  productInputSchema,
+  stockAdjustmentSchema,
+  stockInventorySessionSchema,
+  stockMovementBatchSchema,
+  stockTransferSchema,
+} from "../modules/inventory/inventory.schemas.js";
 import {
   adjustStock,
+  createInventoryAdjustmentSession,
   createProduct,
+  createStockMovementBatch,
+  createStockTransfer,
   deleteProduct,
   exportProductsCsv,
+  getStockSummary,
   importProducts,
   listProducts,
   listStockLevels,
@@ -81,6 +94,15 @@ inventoryRouter.delete(
 );
 
 inventoryRouter.get(
+  "/stock-summary",
+  requireAuth,
+  requirePermission("stock.manage"),
+  asyncHandler(async (_request, response) => {
+    response.json(await getStockSummary());
+  }),
+);
+
+inventoryRouter.get(
   "/stock-levels",
   requireAuth,
   requirePermission("stock.manage"),
@@ -112,6 +134,36 @@ inventoryRouter.post(
   requirePermission("stock.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, stockAdjustmentSchema);
-    response.status(201).json(await adjustStock(input));
+    response.status(201).json(await adjustStock({ ...input, createdById: (request as AuthenticatedRequest).auth?.user.id ?? null }));
+  }),
+);
+
+inventoryRouter.post(
+  "/stock-movements/batch",
+  requireAuth,
+  requirePermission("stock.manage"),
+  asyncHandler(async (request, response) => {
+    const input = parseBody(request, stockMovementBatchSchema);
+    response.status(201).json(await createStockMovementBatch({ ...input, createdById: (request as AuthenticatedRequest).auth?.user.id ?? null }));
+  }),
+);
+
+inventoryRouter.post(
+  "/stock-transfers",
+  requireAuth,
+  requirePermission("stock.manage"),
+  asyncHandler(async (request, response) => {
+    const input = parseBody(request, stockTransferSchema);
+    response.status(201).json(await createStockTransfer({ ...input, createdById: (request as AuthenticatedRequest).auth?.user.id ?? null }));
+  }),
+);
+
+inventoryRouter.post(
+  "/stock-inventory",
+  requireAuth,
+  requirePermission("stock.manage"),
+  asyncHandler(async (request, response) => {
+    const input = parseBody(request, stockInventorySessionSchema);
+    response.status(201).json(await createInventoryAdjustmentSession({ ...input, createdById: (request as AuthenticatedRequest).auth?.user.id ?? null }));
   }),
 );

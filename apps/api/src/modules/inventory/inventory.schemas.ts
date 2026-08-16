@@ -46,6 +46,66 @@ export const stockAdjustmentSchema = z.object({
   createdById: z.string().trim().optional().nullable(),
 });
 
+export const stockMovementLineSchema = z.object({
+  productId: z.string().trim().min(1),
+  warehouseId: z.string().trim().optional(),
+  quantity: z.coerce.number().min(0.001),
+  notes: optionalText,
+  unitPrice: z.coerce.number().optional(),
+});
+
+export const stockMovementBatchSchema = z.object({
+  movementType: z.enum([
+    "OPENING_BALANCE",
+    "PURCHASE_IN",
+    "SALE_OUT",
+    "RETURN_IN",
+    "RETURN_OUT",
+    "TRANSFER_IN",
+    "TRANSFER_OUT",
+    "ADJUSTMENT_IN",
+    "ADJUSTMENT_OUT",
+  ]),
+  defaultWarehouseId: z.string().trim().min(1),
+  referenceNumber: optionalText,
+  referenceType: optionalText,
+  referenceId: optionalText,
+  notes: optionalText,
+  movementDate: z.string().trim().optional(),
+  lines: z.array(stockMovementLineSchema).min(1),
+});
+
+export const stockTransferLineSchema = z.object({
+  productId: z.string().trim().min(1),
+  quantity: z.coerce.number().min(0.001),
+  notes: optionalText,
+});
+
+export const stockTransferSchema = z.object({
+  sourceWarehouseId: z.string().trim().min(1),
+  destinationWarehouseId: z.string().trim().min(1),
+  transferNumber: optionalText,
+  notes: optionalText,
+  transferDate: z.string().trim().optional(),
+  lines: z.array(stockTransferLineSchema).min(1),
+});
+
+export const stockInventoryLineSchema = z.object({
+  productId: z.string().trim().min(1),
+  warehouseId: z.string().trim().min(1),
+  countedQuantity: z.coerce.number().min(0),
+  systemQuantity: z.coerce.number(),
+  reason: optionalText,
+});
+
+export const stockInventorySessionSchema = z.object({
+  warehouseId: z.string().trim().min(1),
+  sessionNumber: optionalText,
+  notes: optionalText,
+  sessionDate: z.string().trim().optional(),
+  lines: z.array(stockInventoryLineSchema).min(1),
+});
+
 export const productImportRowSchema = z.object({
   code: codeField,
   barcode: z.string().trim().max(120).optional().nullable(),
@@ -64,3 +124,4 @@ export const productImportRowSchema = z.object({
 export const productImportSchema = z.object({
   rows: z.array(productImportRowSchema).min(1),
 });
+

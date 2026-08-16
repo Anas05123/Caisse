@@ -10,6 +10,7 @@ import {
   deleteClient,
   deleteSupplier,
   getNextClientCode,
+  getNextSupplierCode,
   listClients,
   listSuppliers,
   updateClient,
@@ -64,6 +65,15 @@ partnersRouter.delete(
   asyncHandler(async (request, response) => {
     await deleteClient(String(request.params.id));
     response.status(204).send();
+  }),
+);
+
+partnersRouter.get(
+  "/suppliers/next-code",
+  requireAuth,
+  requirePermission("suppliers.manage"),
+  asyncHandler(async (_request, response) => {
+    response.json(await getNextSupplierCode());
   }),
 );
 

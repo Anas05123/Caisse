@@ -1191,6 +1191,17 @@
   border-top: 0;
 }
 
+.bl-articles-table tr.bl-virtual-spacer,
+.bl-articles-table tr.bl-virtual-spacer td {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  pointer-events: none;
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+
 .bl-articles-table {
   width: 100%;
   border-collapse: collapse;

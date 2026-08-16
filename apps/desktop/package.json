@@ -11,7 +11,8 @@
     "check": "tsc --noEmit -p tsconfig.json",
     "start": "electron .",
     "dist:dir": "electron-builder --dir --config.win.target=dir",
-    "dist:win": "electron-builder --win nsis --publish never"
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:publish": "electron-builder --win nsis --publish always"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
@@ -23,6 +24,10 @@
   "build": {
     "appId": "tn.grossiste.erp",
     "productName": "Grossiste ERP",
+    "publish": {
+      "provider": "generic",
+      "url": "https://erp.local/updates"
+    },
     "directories": {
       "output": "release"
     },
@@ -46,6 +51,11 @@
           ]
         }
       ],
+      "publisherName": [
+        "Ste AL Aouda Edition Distribution Ben Arous",
+        "Grossiste ERP Developer"
+      ],
+      "verifyUpdateCodeSignature": true,
       "artifactName": "Grossiste-ERP-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -55,5 +65,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Grossiste ERP"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9"
   }
 }

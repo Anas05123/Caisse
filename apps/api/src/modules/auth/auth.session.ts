@@ -81,3 +81,14 @@ export async function revokeSession(sessionToken: string) {
     },
   });
 }
+
+export async function purgeExpiredSessions() {
+  return prisma.appSession.deleteMany({
+    where: {
+      OR: [
+        { expiresAt: { lt: new Date() } },
+        { revokedAt: { not: null } },
+      ],
+    },
+  });
+}

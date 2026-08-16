@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import cors from "cors";
 import express from "express";
 
@@ -15,22 +17,84 @@ import { reportsRouter } from "./routes/reports.routes.js";
 import { settingsRouter } from "./routes/settings.routes.js";
 import { requireAuth } from "./modules/auth/auth.middleware.js";
 
+function isAllowedOrigin(origin?: string): boolean {
+  if (!origin) return true;
+  if (config.webOrigin && origin === config.webOrigin) return true;
+  if (origin.startsWith("http://localhost:") || origin === "http://localhost") return true;
+  if (origin.startsWith("http://127.0.0.1:") || origin === "http://127.0.0.1") return true;
+  if (/^http:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin)) return true;
+  if (/^http:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin)) return true;
+  if (/^http:\/\/172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}(:\d+)?$/.test(origin)) return true;
+  return false;
+}
+
+function createRateLimiter(options: { windowMs: number; max: number; message?: string }) {
+  const hits = new Map<string, { count: number; resetTime: number }>();
+
+  // Cleanup stale hits every 5 minutes
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, record] of hits.entries()) {
+      if (now > record.resetTime) {
+        hits.delete(key);
+      }
+    }
+  }, 5 * 60 * 1000).unref();
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const current = hits.get(ip);
+
+    if (!current || now > current.resetTime) {
+      hits.set(ip, { count: 1, resetTime: now + options.windowMs });
+      return next();
+    }
+
+    current.count += 1;
+    if (current.count > options.max) {
+      res.status(429).json({
+        message: options.message || "Trop de requêtes, veuillez patienter quelques secondes.",
+      });
+      return;
+    }
+
+    next();
+  };
+}
+
 export const app = express();
 
-// Accept development origins (both vite default ports) and allow non-browser requests
+// Multi-PC LAN CORS configuration
 app.use(
   cors({
     origin: (origin, callback) => {
-      // allow requests with no origin (curl, server-to-server)
-      if (!origin) return callback(null, true);
-      const allowed = [config.webOrigin, "http://localhost:5173", "http://localhost:5174"]
-        .filter(Boolean);
-      if (allowed.includes(origin)) return callback(null, true);
+      if (isAllowedOrigin(origin)) {
+        return callback(null, true);
+      }
       return callback(new Error("Not allowed by CORS"));
     },
+    credentials: true,
   }),
 );
-app.use(express.json());
+
+// Global API rate limiting (600 requests / minute per client PC)
+const globalRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 600,
+  message: "Limite de requêtes atteinte sur ce poste. Veuillez patienter.",
+});
+
+// Heavy operations rate limiting (15 bulk imports / minute per client PC)
+const heavyImportRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  message: "Un import est déjà en cours ou trop d'imports consécutifs. Veuillez patienter.",
+});
+
+app.use(globalRateLimiter);
+app.use("/api/products/import", heavyImportRateLimiter);
+app.use(express.json({ limit: "15mb" }));
 
 app.get("/health", async (_req, res, next) => {
   try {
@@ -45,6 +109,12 @@ app.get("/health", async (_req, res, next) => {
     next(error);
   }
 });
+
+const updatesPath = path.resolve(process.cwd(), "updates");
+if (!fs.existsSync(updatesPath)) {
+  fs.mkdirSync(updatesPath, { recursive: true });
+}
+app.use("/updates", express.static(updatesPath));
 
 app.use("/api/auth", authRouter);
 app.use("/api/dashboard", requireAuth, dashboardRouter);

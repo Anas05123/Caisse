@@ -24,18 +24,64 @@ function round3(value: number) {
   return Math.round(value * 1000) / 1000;
 }
 
-async function buildDocumentNumber(prefix: "PI" | "SI" | "PAY") {
-  const now = new Date();
-  const stamp = now.toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
-  const suffix = Math.floor(Math.random() * 9000 + 1000);
-  const fiscalSettings = await prisma.fiscalSettings.findUnique({ where: { id: "default" } });
-  const resolvedPrefix =
-    prefix === "PI"
-      ? fiscalSettings?.supplierInvoicePrefix ?? "FA"
-      : prefix === "SI"
-        ? fiscalSettings?.invoicePrefix ?? "FV"
-        : "REG";
-  return `${resolvedPrefix}-${stamp}-${suffix}`;
+async function buildCommerceDocumentNumberTransaction(
+  transaction: Prisma.TransactionClient,
+  prefix: "PI" | "SI" | "PAY",
+  issueDate = new Date(),
+) {
+  const year = issueDate.getFullYear();
+  const yearStart = new Date(year, 0, 1);
+  const nextYearStart = new Date(year + 1, 0, 1);
+  const fiscalSettings = transaction.fiscalSettings ? await transaction.fiscalSettings.findUnique({ where: { id: "default" } }) : null;
+
+  if (typeof transaction.$executeRaw === "function") {
+    await transaction.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtext(${`commerce-document-number:${prefix}:${year}`}))
+    `;
+  }
+
+  if (prefix === "SI") {
+    const resolvedPrefix = fiscalSettings?.invoicePrefix ?? "FV";
+    const count = typeof transaction.salesInvoice?.count === "function"
+      ? await transaction.salesInvoice.count({
+          where: {
+            issueDate: {
+              gte: yearStart,
+              lt: nextYearStart,
+            },
+          },
+        })
+      : 0;
+    return `${resolvedPrefix}${String(count + 1).padStart(5, "0")}/${year}`;
+  }
+
+  if (prefix === "PI") {
+    const resolvedPrefix = fiscalSettings?.supplierInvoicePrefix ?? "FA";
+    const count = typeof transaction.purchaseInvoice?.count === "function"
+      ? await transaction.purchaseInvoice.count({
+          where: {
+            issueDate: {
+              gte: yearStart,
+              lt: nextYearStart,
+            },
+          },
+        })
+      : 0;
+    return `${resolvedPrefix}${String(count + 1).padStart(5, "0")}/${year}`;
+  }
+
+  // Payment
+  const count = typeof transaction.payment?.count === "function"
+    ? await transaction.payment.count({
+        where: {
+          paymentDate: {
+            gte: yearStart,
+            lt: nextYearStart,
+          },
+        },
+      })
+    : 0;
+  return `REG${String(count + 1).padStart(5, "0")}/${year}`;
 }
 
 async function lockSalesInvoiceRow(transaction: Prisma.TransactionClient, id: string) {
@@ -339,13 +385,24 @@ export async function listPurchaseInvoices(filters: {
   warehouseId?: string;
   status?: InvoiceStatus;
   paymentStatus?: InvoicePaymentStatus;
+  dateFrom?: Date;
+  dateTo?: Date;
 }) {
+  const dateTo = filters.dateTo ? new Date(filters.dateTo) : undefined;
+  if (dateTo) {
+    dateTo.setHours(23, 59, 59, 999);
+  }
+
   const invoices = await prisma.purchaseInvoice.findMany({
     where: {
       supplierId: filters.supplierId,
       warehouseId: filters.warehouseId,
       status: filters.status,
       paymentStatus: filters.paymentStatus,
+      issueDate: {
+        gte: filters.dateFrom,
+        lte: dateTo,
+      },
       OR: filters.search
         ? [
             { invoiceNumber: contains(filters.search) },
@@ -375,13 +432,24 @@ export async function listSalesInvoices(filters: {
   warehouseId?: string;
   status?: InvoiceStatus;
   paymentStatus?: InvoicePaymentStatus;
+  dateFrom?: Date;
+  dateTo?: Date;
 }) {
+  const dateTo = filters.dateTo ? new Date(filters.dateTo) : undefined;
+  if (dateTo) {
+    dateTo.setHours(23, 59, 59, 999);
+  }
+
   const invoices = await prisma.salesInvoice.findMany({
     where: {
       clientId: filters.clientId,
       warehouseId: filters.warehouseId,
       status: filters.status,
       paymentStatus: filters.paymentStatus,
+      issueDate: {
+        gte: filters.dateFrom,
+        lte: dateTo,
+      },
       OR: filters.search
         ? [
             { invoiceNumber: contains(filters.search) },
@@ -410,12 +478,23 @@ export async function listPayments(filters: {
   direction?: PaymentDirection;
   clientId?: string;
   supplierId?: string;
+  dateFrom?: Date;
+  dateTo?: Date;
 }) {
+  const dateTo = filters.dateTo ? new Date(filters.dateTo) : undefined;
+  if (dateTo) {
+    dateTo.setHours(23, 59, 59, 999);
+  }
+
   const payments = await prisma.payment.findMany({
     where: {
       direction: filters.direction,
       clientId: filters.clientId,
       supplierId: filters.supplierId,
+      paymentDate: {
+        gte: filters.dateFrom,
+        lte: dateTo,
+      },
       OR: filters.search
         ? [
             { paymentNumber: contains(filters.search) },
@@ -737,7 +816,7 @@ export async function createPurchaseInvoice(input: {
 
     const invoice = await transaction.purchaseInvoice.create({
       data: {
-        invoiceNumber: await buildDocumentNumber("PI"),
+        invoiceNumber: await buildCommerceDocumentNumberTransaction(transaction, "PI", input.issueDate),
         supplierId: input.supplierId,
         warehouseId: input.warehouseId,
         createdById: input.createdById ?? null,
@@ -878,7 +957,7 @@ export async function createSalesInvoice(input: {
 
     const invoice = await transaction.salesInvoice.create({
       data: {
-        invoiceNumber: await buildDocumentNumber("SI"),
+        invoiceNumber: await buildCommerceDocumentNumberTransaction(transaction, "SI", input.issueDate),
         clientId: input.clientId,
         warehouseId: input.warehouseId,
         createdById: input.createdById ?? null,
@@ -1124,7 +1203,7 @@ export async function createPayment(input: {
 
     const payment = await transaction.payment.create({
       data: {
-        paymentNumber: await buildDocumentNumber("PAY"),
+        paymentNumber: await buildCommerceDocumentNumberTransaction(transaction, "PAY", input.paymentDate),
         direction: input.direction,
         paymentMethodId: input.paymentMethodId,
         clientId,

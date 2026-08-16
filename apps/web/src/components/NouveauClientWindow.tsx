@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import type { ClientRecord, ClientAddressRecord, ClientContactRecord, VatLiabilityStatus } from "@grossiste/shared";
+import { TUNISIAN_GOVERNORATES } from "@grossiste/shared";
 import "../styles/nouveau-client.css";
 
 export interface NouveauClientWindowProps {
@@ -56,7 +57,7 @@ export function NouveauClientWindow({
   const [code, setCode] = useState(client?.code ?? "");
   const [companyName, setCompanyName] = useState(client?.companyName ?? "");
   const [familyLabel, setFamilyLabel] = useState(client?.familyLabel ?? "Grossiste");
-  const [zoneLabel, setZoneLabel] = useState(client?.zoneLabel ?? "Grand Tunis");
+  const [zoneLabel, setZoneLabel] = useState(client?.zoneLabel ?? "Tunis");
   const [priceCategoryLabel, setPriceCategoryLabel] = useState(client?.priceCategoryLabel ?? "Normal");
   const [phone, setPhone] = useState(client?.phone ?? "");
   const [fax, setFax] = useState(client?.fax ?? "");
@@ -442,125 +443,72 @@ export function NouveauClientWindow({
   return (
     <div className={`client-window-backdrop ${isStandalone ? "standalone-fullscreen" : ""}`}>
       <div className={`client-window-shell ${isMaximized ? "is-maximized" : ""}`}>
-        {/* 1. TOP WINDOW BAR */}
-        <div className="client-window-topbar">
-          <div className="client-window-title-cluster">
-            <span className="client-window-title-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </span>
-            <span className="client-window-title-text">
-              {isReadOnly
-                ? `Fiche Client — ${code || companyName}`
-                : client?.id
-                ? `Modifier Client — ${code}`
-                : "Nouveau Client"}
-            </span>
-          </div>
-
-          <div className="client-window-controls">
-            <button
-              type="button"
-              className="client-window-ctrl-btn"
-              title="Réduire"
-              onClick={onClose}
-            >
-              —
-            </button>
-            <button
-              type="button"
-              className="client-window-ctrl-btn"
-              title={isMaximized ? "Restaurer" : "Agrandir"}
-              onClick={() => setIsMaximized(!isMaximized)}
-            >
-              {isMaximized ? "❐" : "□"}
-            </button>
-            <button
-              type="button"
-              className="client-window-ctrl-btn client-window-ctrl-btn--close"
-              title="Fermer"
-              onClick={onClose}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-
-        {/* 2. ACTION TOOLBAR (DARK NAVY BAR) */}
+        {/* UNIFIED ACTION HEADER (DARK NAVY BAR WITH TITLE & PROMINENT ACTIONS) */}
         <div className="client-action-toolbar">
-          <div className="client-toolbar-group-left">
-            <button
-              type="button"
-              className="btn-toolbar-action btn-toolbar-action--save"
-              disabled={isReadOnly || isSubmitting}
-              onClick={() => handleSave(false)}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                <polyline points="17 21 17 13 7 13 7 21" />
-                <polyline points="7 3 7 8 15 8" />
-              </svg>
-              <span>Enregistrer</span>
-            </button>
+          <div className="client-header-title-and-actions">
+            {/* Title Badge */}
+            <div className="client-window-title-badge">
+              <span className="title-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </span>
+              <span className="title-text">
+                {isReadOnly
+                  ? `Fiche Client — ${code || companyName}`
+                  : client?.id
+                  ? `Modifier Client — ${code}`
+                  : "Nouveau Client"}
+              </span>
+            </div>
 
-            {!isReadOnly && (
+            {/* Action Buttons Group */}
+            <div className="client-actions-group">
               <button
                 type="button"
-                className="btn-toolbar-action btn-toolbar-action--save-new"
-                disabled={isSubmitting}
-                onClick={() => handleSave(true)}
+                className="btn-toolbar-action btn-toolbar-action--save"
+                disabled={isReadOnly || isSubmitting}
+                onClick={() => handleSave(false)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                  <line x1="12" y1="11" x2="12" y2="17" />
-                  <line x1="9" y1="14" x2="15" y2="14" />
+                  <polyline points="17 21 17 13 7 13 7 21" />
+                  <polyline points="7 3 7 8 15 8" />
                 </svg>
-                <span>Enregistrer &amp; Nouveau</span>
+                <span>Enregistrer</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              className="btn-toolbar-action btn-toolbar-action--cancel"
-              onClick={onClose}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-              <span>Annuler</span>
-            </button>
-          </div>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  className="btn-toolbar-action btn-toolbar-action--save-new"
+                  disabled={isSubmitting}
+                  onClick={() => handleSave(true)}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                    <line x1="12" y1="11" x2="12" y2="17" />
+                    <line x1="9" y1="14" x2="15" y2="14" />
+                  </svg>
+                  <span>Enregistrer &amp; Nouveau</span>
+                </button>
+              )}
 
-          <div className="client-toolbar-group-right">
-            <button
-              type="button"
-              className="btn-toolbar-action btn-toolbar-action--help"
-              onClick={() => alert("Module Nouveau Client : Gestion centralisée des informations client, adresses, contacts, remises et fiscalité tunisienne.")}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10" />
-                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-              <span>Aide</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn-toolbar-action btn-toolbar-action--close"
-              onClick={onClose}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-              <span>Fermer</span>
-            </button>
+              <button
+                type="button"
+                className="btn-toolbar-action btn-toolbar-action--cancel"
+                onClick={onClose}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+                <span>Annuler</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -658,7 +606,7 @@ export function NouveauClientWindow({
                   </div>
 
                   <div className="client-field">
-                    <label className="client-field-label">Zone</label>
+                    <label className="client-field-label">Gouvernorat</label>
                     <div className="client-select-wrap">
                       <select
                         className="client-select"
@@ -666,15 +614,13 @@ export function NouveauClientWindow({
                         onChange={(e) => setZoneLabel(e.target.value)}
                         disabled={isReadOnly}
                       >
-                        <option value="Grand Tunis">Grand Tunis</option>
-                        <option value="Sahel">Sahel (Sousse / Monastir)</option>
-                        <option value="Cap Bon">Cap Bon (Nabeul)</option>
-                        <option value="Nord-Ouest">Nord-Ouest</option>
-                        <option value="Centre">Centre (Kairouan / Sidi Bouzid)</option>
-                        <option value="Sud">Sud</option>
-                        <option value="Sfax">Sfax</option>
+                        {TUNISIAN_GOVERNORATES.map((gov) => (
+                          <option key={gov} value={gov}>
+                            {gov}
+                          </option>
+                        ))}
                       </select>
-                      <button type="button" className="client-btn-search" title="Rechercher Zone">
+                      <button type="button" className="client-btn-search" title="Rechercher Gouvernorat">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <circle cx="11" cy="11" r="8" />
                           <line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -1186,7 +1132,7 @@ export function NouveauClientWindow({
                                       <input
                                         type="text"
                                         className="client-field-input"
-                                        style={{ height: "24px", fontSize: "11px" }}
+                                        style={{ height: "28px", fontSize: "12px" }}
                                         placeholder="Rue / Avenue..."
                                         value={addr.addressLine1}
                                         onChange={(e) => handleUpdateAddress(idx, "addressLine1", e.target.value)}
@@ -1197,7 +1143,7 @@ export function NouveauClientWindow({
                                       <input
                                         type="text"
                                         className="client-field-input"
-                                        style={{ height: "24px", fontSize: "11px" }}
+                                        style={{ height: "28px", fontSize: "12px" }}
                                         placeholder="Ville..."
                                         value={addr.city ?? ""}
                                         onChange={(e) => handleUpdateAddress(idx, "city", e.target.value)}
@@ -1208,7 +1154,7 @@ export function NouveauClientWindow({
                                       <input
                                         type="text"
                                         className="client-field-input"
-                                        style={{ height: "24px", fontSize: "11px" }}
+                                        style={{ height: "28px", fontSize: "12px" }}
                                         value={addr.country ?? "Tunisie"}
                                         onChange={(e) => handleUpdateAddress(idx, "country", e.target.value)}
                                         disabled={isReadOnly}
@@ -1218,7 +1164,7 @@ export function NouveauClientWindow({
                                       <input
                                         type="text"
                                         className="client-field-input"
-                                        style={{ height: "24px", fontSize: "11px", width: "60px" }}
+                                        style={{ height: "28px", fontSize: "12px", width: "65px" }}
                                         placeholder="5000"
                                         value={addr.addressLine2 ?? ""}
                                         onChange={(e) => handleUpdateAddress(idx, "addressLine2", e.target.value)}

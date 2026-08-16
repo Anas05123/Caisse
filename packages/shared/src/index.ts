@@ -177,6 +177,27 @@ export interface WarehouseRecord {
   itemCount: number;
 }
 
+export const TUNISIAN_STATIONERY_BRANDS = [
+  "Majed",
+  "Selecta",
+  "Bic",
+  "Deli",
+  "Maped",
+  "Pilot",
+  "Schneider",
+  "Oxford",
+  "Clairefontaine",
+  "Pelikan",
+  "Staedtler",
+  "Canson",
+  "Roco",
+  "CTM",
+  "Sivo",
+  "Uni-ball",
+  "Faber-Castell",
+  "Autre",
+] as const;
+
 export interface ProductRecord {
   id: string;
   code: string;
@@ -185,6 +206,7 @@ export interface ProductRecord {
   description: string | null;
   categoryId: string;
   categoryName: string;
+  brand?: string | null;
   unitLabel: string;
   packagingFormat: string | null;
   purchasePrice: number;
@@ -203,6 +225,7 @@ export interface ProductImportRowRecord {
   name: string;
   categoryCode: string;
   categoryName: string;
+  brand?: string | null;
   purchasePrice: number;
   wholesalePrice: number;
   retailPrice: number | null;
@@ -225,20 +248,32 @@ export interface StockLevelRecord {
   id: string;
   productId: string;
   productCode: string;
+  productBarcode?: string | null;
   productName: string;
+  categoryName?: string;
+  brand?: string | null;
+  unitLabel?: string;
+  purchasePrice?: number;
+  wholesalePrice?: number;
   warehouseId: string;
   warehouseCode: string;
   warehouseName: string;
   quantity: number;
   reservedQuantity: number;
   reorderPoint: number;
+  lastMovementDate?: string | null;
 }
 
 export interface StockMovementRecord {
   id: string;
   productId: string;
+  productCode?: string;
+  productBarcode?: string | null;
   productName: string;
+  categoryName?: string;
+  brand?: string | null;
   warehouseId: string;
+  warehouseCode?: string;
   warehouseName: string;
   type: StockMovementType;
   quantity: number;
@@ -247,8 +282,78 @@ export interface StockMovementRecord {
   notes: string | null;
   referenceType: string | null;
   referenceId: string | null;
+  referenceNumber?: string | null;
   createdAt: string;
   createdBy: string | null;
+}
+
+export interface BrandStockSummaryRecord {
+  brandName: string;
+  totalProducts: number;
+  inStockProducts: number;
+  totalStockQty: number;
+  totalStockValue: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+}
+
+export interface StockSummaryMetrics {
+  totalArticles: number;
+  articlesInStock: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  totalStockValue: number;
+  brandSummaries?: BrandStockSummaryRecord[];
+}
+
+export interface StockMovementLineInput {
+  productId: string;
+  warehouseId?: string;
+  quantity: number;
+  notes?: string | null;
+  unitPrice?: number;
+}
+
+export interface StockMovementBatchInput {
+  movementType: StockMovementType;
+  defaultWarehouseId: string;
+  referenceNumber?: string | null;
+  referenceType?: string | null;
+  referenceId?: string | null;
+  notes?: string | null;
+  movementDate?: string;
+  lines: StockMovementLineInput[];
+}
+
+export interface StockTransferLineInput {
+  productId: string;
+  quantity: number;
+  notes?: string | null;
+}
+
+export interface StockTransferInput {
+  sourceWarehouseId: string;
+  destinationWarehouseId: string;
+  transferNumber?: string | null;
+  notes?: string | null;
+  transferDate?: string;
+  lines: StockTransferLineInput[];
+}
+
+export interface StockInventoryLineInput {
+  productId: string;
+  warehouseId: string;
+  countedQuantity: number;
+  systemQuantity: number;
+  reason?: string | null;
+}
+
+export interface StockInventorySessionInput {
+  warehouseId: string;
+  sessionNumber?: string | null;
+  notes?: string | null;
+  sessionDate?: string;
+  lines: StockInventoryLineInput[];
 }
 
 export interface PaymentMethodRecord {
@@ -562,3 +667,33 @@ export interface LoginResult {
   token: string;
   user: UserRecord;
 }
+
+export const TUNISIAN_GOVERNORATES = [
+  "Ariana",
+  "Béja",
+  "Ben Arous",
+  "Bizerte",
+  "Gabès",
+  "Gafsa",
+  "Jendouba",
+  "Kairouan",
+  "Kasserine",
+  "Kébili",
+  "Le Kef",
+  "Mahdia",
+  "La Manouba",
+  "Médenine",
+  "Monastir",
+  "Nabeul",
+  "Sfax",
+  "Sidi Bouzid",
+  "Siliana",
+  "Sousse",
+  "Tataouine",
+  "Tozeur",
+  "Tunis",
+  "Zaghouan",
+  "Étranger / International",
+] as const;
+
+export type TunisianGovernorate = (typeof TUNISIAN_GOVERNORATES)[number];

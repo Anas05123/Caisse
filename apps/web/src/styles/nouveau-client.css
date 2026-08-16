@@ -1,5 +1,5 @@
 /* ==========================================================================
-   NOUVEAU CLIENT (DESKTOP ERP MODULE WINDOW - MATCHING REFERENCE)
+   NOUVEAU CLIENT (SPACIOUS PROPORTIONAL ERP WINDOW - ZERO SCROLLBARS)
    ========================================================================== */
 
 .client-window-backdrop {
@@ -11,25 +11,38 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 8px;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .client-window-backdrop.standalone-fullscreen {
   padding: 0;
-  background: #f1f5f9;
+  background: #f8fafc;
   backdrop-filter: none;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+}
+
+.client-window-backdrop.standalone-fullscreen .client-window-shell {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .client-window-shell {
-  width: 1280px;
+  width: 1400px;
   max-width: 98vw;
-  height: 860px;
-  max-height: 96vh;
+  max-height: calc(100vh - 16px);
   background: #f8fafc;
   border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.25), 0 1px 3px rgba(0, 0, 0, 0.05);
+  border-radius: 8px;
+  box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.3), 0 1px 3px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -47,28 +60,39 @@
   border: none !important;
 }
 
-/* 1. TOP WINDOW BAR */
-.client-window-topbar {
-  height: 38px;
-  min-height: 38px;
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+/* 1. SINGLE UNIFIED ACTION HEADER (DARK NAVY BAR) */
+.client-action-toolbar {
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  gap: 14px;
+  min-height: 50px;
+  box-sizing: border-box;
+}
+
+.client-header-title-and-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+/* Client Title Badge inside Dark Navy Header */
+.client-window-title-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 16px;
+  border-right: 1px solid #334155;
   user-select: none;
 }
 
-.client-window-title-cluster {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.client-window-title-icon {
-  width: 24px;
-  height: 24px;
+.client-window-title-badge .title-icon {
+  width: 32px;
+  height: 32px;
   border-radius: 6px;
   background: #2563eb;
   color: #ffffff;
@@ -77,104 +101,63 @@
   justify-content: center;
 }
 
-.client-window-title-icon svg {
-  width: 14px;
-  height: 14px;
+.client-window-title-badge .title-icon svg {
+  width: 18px;
+  height: 18px;
 }
 
-.client-window-title-text {
-  font-size: 13.5px;
+.client-window-title-badge .title-text {
+  font-size: 15px;
   font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.01em;
-}
-
-.client-window-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.client-window-ctrl-btn {
-  width: 28px;
-  height: 24px;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 12px;
-  transition: all 120ms ease;
-}
-
-.client-window-ctrl-btn:hover {
-  background: #e2e8f0;
-  color: #0f172a;
-}
-
-.client-window-ctrl-btn--close:hover {
-  background: #ef4444;
   color: #ffffff;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
-/* 2. ACTION TOOLBAR (DARK NAVY BAR) */
-.client-action-toolbar {
-  background: #0f172a;
-  border-bottom: 1px solid #1e293b;
-  padding: 6px 14px;
+/* Prominent Action Buttons */
+.client-actions-group {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.client-toolbar-group-left,
-.client-toolbar-group-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .btn-toolbar-action {
-  height: 30px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 16px;
   border-radius: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
   transition: all 120ms ease;
   user-select: none;
+  border: 1px solid transparent;
 }
 
 .btn-toolbar-action svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 /* Enregistrer standard */
 .btn-toolbar-action--save {
   background: #1e293b;
-  border: 1px solid #334155;
-  color: #f8fafc;
+  border-color: #475569;
+  color: #ffffff;
 }
 
 .btn-toolbar-action--save:hover {
   background: #334155;
-  border-color: #475569;
+  border-color: #64748b;
 }
 
 /* Enregistrer & Nouveau - Green */
 .btn-toolbar-action--save-new {
   background: #16a34a;
-  border: 1px solid #15803d;
+  border-color: #15803d;
   color: #ffffff;
-  font-weight: 700;
 }
 
 .btn-toolbar-action--save-new:hover {
@@ -184,102 +167,86 @@
 /* Annuler */
 .btn-toolbar-action--cancel {
   background: transparent;
-  border: 1px solid transparent;
+  border-color: rgba(255, 255, 255, 0.18);
   color: #cbd5e1;
 }
 
 .btn-toolbar-action--cancel:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 
-/* Aide */
-.btn-toolbar-action--help {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #94a3b8;
-}
-
-.btn-toolbar-action--help:hover {
-  color: #ffffff;
-}
-
-/* Fermer - Red */
-.btn-toolbar-action--close {
-  background: transparent;
-  border: 1px solid #7f1d1d;
-  color: #ef4444;
-}
-
-.btn-toolbar-action--close:hover {
-  background: #ef4444;
-  color: #ffffff;
-  border-color: #ef4444;
-}
-
-/* 3. MAIN SCROLLABLE CONTENT BODY */
+/* 2. MAIN BODY (SPACIOUS & CLEAN - ZERO VISIBLE SCROLLBARS) */
 .client-window-body {
   flex: 1;
   overflow-y: auto;
-  padding: 14px 18px;
+  overflow-x: hidden;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   background: #f8fafc;
 }
 
-/* 4. MAIN INFORMATION SECTION */
+.client-window-body::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+}
+
+/* 3. MAIN INFORMATION SECTION */
 .client-section-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  border-radius: 8px;
+  padding: 12px 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
 
 .client-section-title {
-  margin: 0 0 12px 0;
-  font-size: 11.5px;
+  margin: 0 0 10px 0;
+  font-size: 12.5px;
   font-weight: 800;
   color: #2563eb;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .client-section-title svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 .client-main-split-layout {
   display: grid;
-  grid-template-columns: 1fr 280px;
-  gap: 16px;
+  grid-template-columns: 1fr 290px;
+  gap: 18px;
 }
 
 .client-main-fields-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px 14px;
+  gap: 8px 16px;
 }
 
-/* Form field styling */
+/* Form field styling (Enhanced ERP inputs) */
 .client-field {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .client-field-label {
-  width: 95px;
-  min-width: 95px;
-  font-size: 11.5px;
+  width: 105px;
+  min-width: 105px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #475569;
   text-align: right;
+  white-space: nowrap;
 }
 
 .client-field-label .required-star {
@@ -296,12 +263,12 @@
 
 .client-field-input {
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: 5px;
+  font-size: 13px;
   color: #0f172a;
   box-sizing: border-box;
   transition: all 120ms ease;
@@ -314,7 +281,7 @@
 }
 
 .client-field-input.has-icon {
-  padding-right: 28px;
+  padding-right: 30px;
 }
 
 .client-field-input.is-readonly {
@@ -325,7 +292,7 @@
 
 .client-input-icon {
   position: absolute;
-  right: 7px;
+  right: 9px;
   color: #64748b;
   display: flex;
   align-items: center;
@@ -333,25 +300,25 @@
 }
 
 .client-input-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
 }
 
 .client-select-wrap {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 .client-select {
   flex: 1;
-  height: 28px;
-  padding: 0 6px;
+  height: 32px;
+  padding: 0 8px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: 5px;
+  font-size: 13px;
   color: #0f172a;
   cursor: pointer;
 }
@@ -362,11 +329,11 @@
 }
 
 .client-btn-search {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-radius: 5px;
   color: #64748b;
   display: flex;
   align-items: center;
@@ -383,8 +350,8 @@
 }
 
 .client-btn-search svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 /* LOGO / IMAGE CARD */
@@ -392,23 +359,23 @@
   display: flex;
   flex-direction: column;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 6px;
   padding: 10px 12px;
   background: #ffffff;
 }
 
 .client-logo-preview-box {
-  height: 110px;
+  height: 85px;
   background: #f8fafc;
   border: 1px dashed #cbd5e1;
-  border-radius: 6px;
+  border-radius: 5px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 11.5px;
   margin-bottom: 8px;
   text-align: center;
   position: relative;
@@ -422,8 +389,8 @@
 }
 
 .client-logo-preview-box svg {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   color: #cbd5e1;
 }
 
@@ -431,14 +398,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .client-checkbox-blocked {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 7px;
+  font-size: 13px;
   font-weight: 700;
   color: #0f172a;
   cursor: pointer;
@@ -447,19 +414,19 @@
 
 .client-checkbox-blocked input[type="checkbox"] {
   accent-color: #ef4444;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .client-logo-btn-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .client-logo-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 5px;
   display: flex;
   align-items: center;
@@ -500,30 +467,31 @@
   height: 12px;
 }
 
-/* 5. TABS STRIP */
+/* 4. TABS STRIP */
 .client-tabs-strip {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   border-bottom: 1px solid #cbd5e1;
-  padding: 0 4px;
+  padding: 0 6px;
   background: transparent;
+  height: 35px;
 }
 
 .client-tab-item {
-  height: 32px;
-  padding: 0 16px;
+  height: 35px;
+  padding: 0 18px;
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: 6px 6px 0 0;
   background: transparent;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #64748b;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   transition: all 120ms ease;
   user-select: none;
   position: relative;
@@ -543,16 +511,16 @@
   font-weight: 700;
 }
 
-/* 6. TAB CONTENT CONTAINER */
+/* 5. TAB CONTENT PANE */
 .client-tab-pane {
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 0 0 10px 10px;
-  padding: 16px;
+  border-radius: 0 0 8px 8px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-height: 280px;
+  gap: 12px;
+  min-height: auto;
 }
 
 /* DÉTAILS TAB (2 COLUMNS) */
@@ -565,18 +533,18 @@
 .client-details-column {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .client-subgroup {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .client-subgroup-title {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   color: #2563eb;
   text-transform: uppercase;
@@ -588,7 +556,7 @@
 .client-details-fields-stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .client-unit-input-wrap {
@@ -598,29 +566,19 @@
   gap: 4px;
 }
 
-.client-unit-select {
-  width: 75px;
-  height: 28px;
-  padding: 0 4px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 11.5px;
-  color: #334155;
-}
-
 .client-unit-badge {
-  padding: 0 8px;
-  height: 28px;
+  padding: 0 10px;
+  height: 32px;
   background: #f1f5f9;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 11px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 700;
   color: #475569;
   display: flex;
   align-items: center;
   justify-content: center;
+  white-space: nowrap;
 }
 
 /* TAX SECTION */
@@ -629,7 +587,7 @@
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: 12.5px;
   color: #334155;
 }
 
@@ -637,22 +595,25 @@
 .client-radio-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   cursor: pointer;
   user-select: none;
   font-weight: 500;
+  font-size: 12.5px;
 }
 
 .client-checkbox-label input,
 .client-radio-label input {
   accent-color: #2563eb;
   cursor: pointer;
+  width: 15px;
+  height: 15px;
 }
 
 /* ADDRESSES TABLE */
 .client-address-table-container {
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
   background: #ffffff;
   display: flex;
@@ -670,8 +631,8 @@
 }
 
 .client-side-action-btn {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border: none;
   background: transparent;
   color: #64748b;
@@ -699,8 +660,8 @@
 }
 
 .client-side-action-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
 
 .client-address-table-wrap {
@@ -711,14 +672,14 @@
 .client-erp-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .client-erp-table thead th {
   background: #f8fafc;
   color: #475569;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 12px;
   padding: 6px 10px;
   border-bottom: 1px solid #e2e8f0;
   text-align: left;
@@ -726,7 +687,7 @@
 }
 
 .client-erp-table tbody td {
-  padding: 6px 10px;
+  padding: 5px 8px;
   border-bottom: 1px solid #f1f5f9;
   color: #334155;
   vertical-align: middle;
@@ -737,7 +698,7 @@
 }
 
 .client-table-empty {
-  padding: 24px 12px;
+  padding: 18px 10px;
   text-align: center;
   color: #94a3b8;
   display: flex;
@@ -745,12 +706,12 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .client-table-empty svg {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   color: #cbd5e1;
 }
 
@@ -763,28 +724,28 @@
 
 .client-transfer-select {
   flex: 1;
-  height: 28px;
+  height: 32px;
   padding: 0 8px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
   color: #0f172a;
 }
 
 .btn-transfer-action {
-  height: 28px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 14px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #2563eb;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   transition: all 120ms ease;
 }
 
@@ -793,11 +754,11 @@
   border-color: #93c5fd;
 }
 
-/* 7. FOOTER (HISTORIQUE & COMMENTAIRE) */
+/* 6. FOOTER (HISTORIQUE & COMMENTAIRE) */
 .client-window-footer {
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
-  padding: 8px 18px;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -815,11 +776,11 @@
   border: none;
   padding: 0;
   color: #475569;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   cursor: pointer;
   transition: all 120ms ease;
 }
@@ -829,19 +790,19 @@
 }
 
 .client-footer-link-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 /* Toast / Alert inside modal */
 .client-modal-alert {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 5px;
+  font-size: 12.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .client-modal-alert--error {
