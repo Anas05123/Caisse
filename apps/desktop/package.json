@@ -23,7 +23,7 @@
   },
   "build": {
     "appId": "tn.grossiste.erp",
-    "productName": "Grossiste ERP",
+    "productName": "EL AWDA EDITIONS",
     "publish": {
       "provider": "generic",
       "url": "https://erp.local/updates"
@@ -43,6 +43,7 @@
       }
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -52,18 +53,19 @@
         }
       ],
       "publisherName": [
+        "Société EL AWDA EDITIONS",
         "Ste AL Aouda Edition Distribution Ben Arous",
         "Grossiste ERP Developer"
       ],
       "verifyUpdateCodeSignature": true,
-      "artifactName": "Grossiste-ERP-Setup-${version}.${ext}"
+      "artifactName": "El-Awda-Editions-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Grossiste ERP"
+      "shortcutName": "EL AWDA EDITIONS"
     }
   },
   "dependencies": {

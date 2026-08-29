@@ -543,3 +543,90 @@ export async function deleteSupplier(id: string) {
 
   await prisma.supplier.delete({ where: { id } });
 }
+
+export async function lockPartnerRowTransaction(
+  transaction: Prisma.TransactionClient,
+  partnerType: "CLIENT" | "SUPPLIER",
+  id: string,
+) {
+  if (partnerType === "CLIENT") {
+    await transaction.$executeRaw`SELECT "id" FROM "Client" WHERE "id" = ${id} FOR UPDATE`;
+  } else {
+    await transaction.$executeRaw`SELECT "id" FROM "Supplier" WHERE "id" = ${id} FOR UPDATE`;
+  }
+}
+
+export async function getPartnerByIdTransaction(
+  transaction: Prisma.TransactionClient,
+  partnerType: "CLIENT" | "SUPPLIER",
+  id: string,
+) {
+  if (partnerType === "CLIENT") {
+    return transaction.client.findUnique({ where: { id } });
+  } else {
+    return transaction.supplier.findUnique({ where: { id } });
+  }
+}
+
+export async function adjustPartnerBalanceTransaction(
+  transaction: Prisma.TransactionClient,
+  params: {
+    partnerType: "CLIENT" | "SUPPLIER";
+    partnerId: string;
+    balanceDelta: number | Prisma.Decimal;
+  },
+) {
+  const deltaNum = typeof params.balanceDelta === "number" ? params.balanceDelta : decimalToNumber(params.balanceDelta);
+  const data =
+    deltaNum >= 0
+      ? { currentBalance: { increment: deltaNum } }
+      : { currentBalance: { decrement: Math.abs(deltaNum) } };
+
+  if (params.partnerType === "CLIENT") {
+    return transaction.client.update({
+      where: { id: params.partnerId },
+      data,
+    });
+  } else {
+    return transaction.supplier.update({
+      where: { id: params.partnerId },
+      data,
+    });
+  }
+}
+
+export async function recordPartnerLedgerEntryTransaction(
+  transaction: Prisma.TransactionClient,
+  params: {
+    partnerType: "CLIENT" | "SUPPLIER";
+    partnerId: string;
+    documentId?: string | null;
+    paymentId?: string | null;
+    entryDate: Date;
+    description: string;
+    debitAmount: number | Prisma.Decimal;
+    creditAmount: number | Prisma.Decimal;
+  },
+) {
+  return transaction.accountLedgerEntry.create({
+    data: {
+      partnerType: params.partnerType,
+      clientId: params.partnerType === "CLIENT" ? params.partnerId : null,
+      supplierId: params.partnerType === "SUPPLIER" ? params.partnerId : null,
+      documentId: params.documentId ?? null,
+      paymentId: params.paymentId ?? null,
+      entryDate: params.entryDate,
+      description: params.description,
+      debitAmount: params.debitAmount,
+      creditAmount: params.creditAmount,
+    },
+  });
+}
+
+export async function countActivePartners(type: "CLIENT" | "SUPPLIER"): Promise<number> {
+  if (type === "CLIENT") {
+    return prisma.client.count({ where: { isActive: true } });
+  } else {
+    return prisma.supplier.count({ where: { isActive: true } });
+  }
+}

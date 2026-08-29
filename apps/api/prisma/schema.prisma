@@ -89,6 +89,14 @@ enum VatLiabilityStatus {
   EXONERE
 }
 
+enum EInvoiceStatus {
+  PENDING
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
 model Role {
   id          String           @id @default(cuid())
   code        String           @unique
@@ -136,6 +144,7 @@ model User {
   businessDocuments        BusinessDocument[]    @relation("BusinessDocumentCreatedBy")
   validatedBusinessDocuments BusinessDocument[]  @relation("BusinessDocumentValidatedBy")
   sessions         AppSession[]
+  auditLogs        AuditLog[]
 
   @@index([roleId])
 }
@@ -320,6 +329,8 @@ model Product {
 
   @@index([name])
   @@index([categoryId])
+  @@index([isActive, name])
+  @@index([categoryId, isActive])
 }
 
 model StockLevel {
@@ -335,6 +346,7 @@ model StockLevel {
 
   @@unique([productId, warehouseId])
   @@index([warehouseId])
+  @@index([productId])
 }
 
 model StockMovement {
@@ -524,6 +536,7 @@ model BusinessDocument {
   outgoingLinks        BusinessDocumentLink[] @relation("BusinessDocumentLinkSource")
   incomingLinks        BusinessDocumentLink[] @relation("BusinessDocumentLinkTarget")
   accountEntries       AccountLedgerEntry[]
+  eInvoice             EInvoiceRecord?
 
   @@index([domain, type, status])
   @@index([clientId, issueDate])
@@ -614,6 +627,8 @@ model CompanyProfile {
 model FiscalSettings {
   id                     String   @id
   currencyCode           String   @default("TND")
+  currencySymbol         String   @default("DT")
+  activeLanguage         String   @default("fr")
   localeCode             String   @default("fr-TN")
   defaultVatRate         Decimal  @default(19) @db.Decimal(5, 2)
   reducedVatRate         Decimal  @default(13) @db.Decimal(5, 2)
@@ -632,4 +647,68 @@ model FiscalSettings {
   clientOrderPrefix      String   @default("BCC")
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  userId        String?
+  userFullName  String?
+  userEmail     String?
+  clientIp      String?
+  clientHost    String?
+  action        String
+  entityType    String
+  entityId      String?
+  entityLabel   String?
+  oldValues     Json?
+  newValues     Json?
+  details       String?
+  createdAt     DateTime @default(now())
+
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+model EInvoiceRecord {
+  id                    String            @id @default(cuid())
+  documentId            String            @unique
+  ttnReference          String?           @unique
+  status                EInvoiceStatus    @default(PENDING)
+  format                String            @default("TEIF-UBL2.1")
+  rawXml                String            @db.Text
+  signedXml             String?           @db.Text
+  signatureAlgorithm    String?
+  certificateSerial     String?
+  submittedAt           DateTime?
+  validatedAt           DateTime?
+  qrCodeData            String?           @db.Text
+  rejectionCode         String?
+  rejectionReason       String?
+  retryCount            Int               @default(0)
+  lastError             String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  document              BusinessDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  auditLogs             EInvoiceAuditLog[]
+
+  @@index([status, createdAt])
+  @@index([ttnReference])
+}
+
+model EInvoiceAuditLog {
+  id               String          @id @default(cuid())
+  eInvoiceRecordId String
+  action           String
+  previousStatus   EInvoiceStatus?
+  newStatus        EInvoiceStatus
+  details          String?         @db.Text
+  responsePayload  String?         @db.Text
+  createdAt        DateTime        @default(now())
+  eInvoiceRecord   EInvoiceRecord  @relation(fields: [eInvoiceRecordId], references: [id], onDelete: Cascade)
+
+  @@index([eInvoiceRecordId, createdAt])
 }

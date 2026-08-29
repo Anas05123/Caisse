@@ -9,6 +9,7 @@ import { NouveauFournisseurWindow } from "./components/NouveauFournisseurWindow"
 import { StockManagementWorkspace } from "./components/StockManagementWorkspace";
 import { StockMovementWindow } from "./components/StockMovementWindow";
 import { StockTransferWindow } from "./components/StockTransferWindow";
+import { AuditLogsWindow } from "./components/AuditLogsWindow";
 
 const SESSION_KEY = "grossiste_session";
 const SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours: after this, login is required again
@@ -49,6 +50,7 @@ const navItems = [
   { key: "stock", label: "Stock", icon: "stock" },
   { key: "documents", label: "BL", icon: "documents" },
   { key: "reports", label: "Rapports", icon: "reports" },
+  { key: "audit", label: "Journal d'Audit", icon: "roles" },
   { key: "settings", label: "Parametres", icon: "settings-nav" },
   { key: "categories", label: "Categories", icon: "categories" },
   { key: "warehouses", label: "Depots", icon: "warehouses" },
@@ -1131,6 +1133,8 @@ function App() {
   const [message, setMessage] = useState(null);
 
   const [serverUrl, setServerUrl] = useState(defaultApiBaseUrl);
+  const [showServerModal, setShowServerModal] = useState(false);
+  const [serverPingStatus, setServerPingStatus] = useState<{ checking: boolean; ok?: boolean; message?: string } | null>(null);
 
   const [now, setNow] = useState(() => new Date());
 
@@ -1732,6 +1736,129 @@ function App() {
     });
   }
 
+  const ALL_DATASET_KEYS = [
+    "dashboard", "accountingReport", "salesReport", "purchaseReport", "paymentReport",
+    "balanceReport", "businessDocuments", "deliveryNoteRegistry", "accountLedger",
+    "paymentMethods", "purchaseInvoices", "salesInvoices", "payments", "roles", "users",
+    "clients", "suppliers", "categories", "warehouses", "products", "stockLevels",
+    "stockMovements", "companyProfile", "fiscalSettings"
+  ];
+  const STANDALONE_PRODUCT_NEW_KEYS = ["products", "categories", "warehouses", "suppliers", "fiscalSettings"];
+  const STANDALONE_PRODUCT_EDIT_KEYS = ["products", "categories", "warehouses", "suppliers", "stockLevels", "stockMovements", "fiscalSettings"];
+  const STANDALONE_CATEGORIES_KEYS = ["categories", "products"];
+  const STANDALONE_STOCK_KEYS = ["stockLevels", "stockMovements", "stockSummary", "products", "warehouses", "fiscalSettings"];
+  const STANDALONE_CLIENTS_KEYS = ["clients", "fiscalSettings"];
+  const STANDALONE_SUPPLIERS_KEYS = ["suppliers", "fiscalSettings"];
+  const STANDALONE_DOCUMENT_NEW_KEYS = ["clients", "warehouses", "products", "stockLevels", "fiscalSettings", "companyProfile", "users"];
+  const STANDALONE_DOCUMENT_EDIT_KEYS = ["clients", "warehouses", "products", "stockLevels", "fiscalSettings", "companyProfile", "users", "businessDocuments", "deliveryNoteRegistry"];
+  const STANDALONE_PURCHASES_KEYS = ["suppliers", "warehouses", "products", "purchaseInvoices", "fiscalSettings", "companyProfile"];
+  const STANDALONE_SALES_KEYS = ["clients", "warehouses", "products", "salesInvoices", "fiscalSettings", "companyProfile"];
+
+  async function refetchDatasets(baseUrl: string, authToken: string, keys: string[]) {
+    const nextApi = createApi(baseUrl, authToken);
+    const keySet = new Set(keys);
+    const tasks: Promise<unknown>[] = [];
+
+    if (keySet.has("fiscalSettings")) {
+      tasks.push(nextApi.getFiscalSettings().then((data) => {
+        configureMoneyFormat(data.localeCode, data.currencyCode);
+        setFiscalSettings(data);
+        setFiscalSettingsForm({
+          currencyCode: data.currencyCode,
+          localeCode: data.localeCode,
+          defaultVatRate: String(data.defaultVatRate),
+          reducedVatRate: String(data.reducedVatRate),
+          superReducedVatRate: String(data.superReducedVatRate),
+          fodecEnabled: data.fodecEnabled,
+          fodecRate: String(data.fodecRate),
+          stampDutyEnabled: data.stampDutyEnabled,
+          stampDutyAmount: String(data.stampDutyAmount),
+          quotationValidityDays: String(data.quotationValidityDays),
+          paymentTermsDays: String(data.paymentTermsDays),
+          invoicePrefix: data.invoicePrefix,
+          deliveryPrefix: data.deliveryPrefix,
+          supplierInvoicePrefix: data.supplierInvoicePrefix,
+          quotationPrefix: data.quotationPrefix,
+          purchaseOrderPrefix: data.purchaseOrderPrefix,
+          clientOrderPrefix: data.clientOrderPrefix,
+        });
+      }));
+    }
+
+    if (keySet.has("companyProfile")) {
+      tasks.push(nextApi.getCompanyProfile().then((data) => {
+        setCompanyProfile(data);
+        setCompanyProfileForm({
+          companyName: data.companyName,
+          tradeName: data.tradeName ?? "",
+          addressLine1: data.addressLine1 ?? "",
+          addressLine2: data.addressLine2 ?? "",
+          city: data.city ?? "",
+          region: data.region ?? "",
+          postalCode: data.postalCode ?? "",
+          country: data.country,
+          phone: data.phone ?? "",
+          email: data.email ?? "",
+          website: data.website ?? "",
+          taxRegistration: data.taxRegistration ?? "",
+          registerNumber: data.registerNumber ?? "",
+          defaultWarehouseId: data.defaultWarehouseId ?? "",
+        });
+      }));
+    }
+
+    if (keySet.has("products")) {
+      tasks.push(nextApi.getProducts().then((data) => setProducts(data)));
+    }
+    if (keySet.has("categories")) {
+      tasks.push(nextApi.getCategories().then((data) => setCategories(data)));
+    }
+    if (keySet.has("warehouses")) {
+      tasks.push(nextApi.getWarehouses().then((data) => setWarehouses(data)));
+    }
+    if (keySet.has("suppliers")) {
+      tasks.push(nextApi.getSuppliers().then((data) => setSuppliers(data)));
+    }
+    if (keySet.has("clients")) {
+      tasks.push(nextApi.getClients().then((data) => setClients(data)));
+    }
+    if (keySet.has("stockLevels")) {
+      tasks.push(nextApi.getStockLevels().then((data) => setStockLevels(data)));
+    }
+    if (keySet.has("stockMovements")) {
+      tasks.push(nextApi.getStockMovements().then((data) => setStockMovements(data)));
+    }
+    if (keySet.has("stockSummary")) {
+      tasks.push(nextApi.getStockSummary().then((data) => setStockSummary(data)).catch(() => null));
+    }
+    if (keySet.has("purchaseInvoices")) {
+      tasks.push(nextApi.getPurchaseInvoices().then((data) => setPurchaseInvoices(data)));
+    }
+    if (keySet.has("salesInvoices")) {
+      tasks.push(nextApi.getSalesInvoices().then((data) => setSalesInvoices(data)));
+    }
+    if (keySet.has("payments")) {
+      tasks.push(nextApi.getPayments().then((data) => setPayments(data)));
+    }
+    if (keySet.has("businessDocuments")) {
+      tasks.push(nextApi.getBusinessDocuments().then((data) => setBusinessDocuments(data)));
+    }
+    if (keySet.has("deliveryNoteRegistry")) {
+      tasks.push(nextApi.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)).then((data) => setDeliveryNoteRegistry(data)));
+    }
+    if (keySet.has("accountLedger")) {
+      tasks.push(nextApi.getAccountLedger().then((data) => setAccountLedger(data)));
+    }
+    if (keySet.has("users")) {
+      tasks.push(nextApi.getUsers().then((data) => setUsers(data)));
+    }
+    if (keySet.has("roles")) {
+      tasks.push(nextApi.getRoles().then((data) => setRoles(data)));
+    }
+
+    await Promise.all(tasks);
+  }
+
   useEffect(() => {
     async function bootstrap() {
       const desktopRuntime = window.desktopBridge ? await window.desktopBridge.getRuntime() : defaultRuntime;
@@ -2121,126 +2248,6 @@ function App() {
     }
   }, [active, api, businessDocuments, route.documentType, route.entityId, route.view, selectedDocumentId, session]);
 
-  const ALL_DATASET_KEYS = [
-    "dashboard", "accountingReport", "salesReport", "purchaseReport", "paymentReport",
-    "balanceReport", "businessDocuments", "deliveryNoteRegistry", "accountLedger",
-    "paymentMethods", "purchaseInvoices", "salesInvoices", "payments", "roles", "users",
-    "clients", "suppliers", "categories", "warehouses", "products", "stockLevels",
-    "stockMovements", "companyProfile", "fiscalSettings"
-  ];
-  // Standalone windows only render their editor over an invisible backdrop, so they only
-  const STANDALONE_PRODUCT_EDIT_KEYS = ["products", "categories", "suppliers", "warehouses", "stockLevels", "companyProfile", "fiscalSettings"];
-  const STANDALONE_PRODUCT_NEW_KEYS = ["categories", "suppliers", "warehouses", "companyProfile", "fiscalSettings"];
-  const STANDALONE_CATEGORIES_KEYS = ["categories", "companyProfile", "fiscalSettings"];
-  const STANDALONE_STOCK_KEYS = ["products", "warehouses", "stockLevels", "stockMovements", "companyProfile", "fiscalSettings"];
-  const STANDALONE_DOCUMENT_NEW_KEYS = ["clients", "products", "warehouses", "users", "companyProfile", "fiscalSettings"];
-  const STANDALONE_DOCUMENT_EDIT_KEYS = ["businessDocuments", "clients", "products", "warehouses", "users", "companyProfile", "fiscalSettings", "payments"];
-  const STANDALONE_CLIENTS_KEYS = ["clients", "companyProfile", "fiscalSettings"];
-  const STANDALONE_SUPPLIERS_KEYS = ["suppliers", "companyProfile", "fiscalSettings"];
-  const STANDALONE_PURCHASES_KEYS = ["purchaseInvoices", "suppliers", "products", "warehouses", "companyProfile", "fiscalSettings", "payments"];
-  const STANDALONE_SALES_KEYS = ["salesInvoices", "clients", "products", "warehouses", "companyProfile", "fiscalSettings", "payments"];
-
-  async function refetchDatasets(baseUrl, authToken, keys) {
-    const nextApi = createApi(baseUrl, authToken);
-    const fetchMap = {
-      dashboard: () => nextApi.getDashboardSummary(),
-      accountingReport: () => nextApi.getAccountingReport(),
-      salesReport: () => nextApi.getSalesReport(),
-      purchaseReport: () => nextApi.getPurchaseReport(),
-      paymentReport: () => nextApi.getPaymentReport(),
-      balanceReport: () => nextApi.getBalanceReport(),
-      businessDocuments: () => nextApi.getBusinessDocuments(),
-      deliveryNoteRegistry: () => nextApi.getDeliveryNoteRegistry(buildDeliveryNoteRegistryQuery(deliveryNoteFilters)),
-      accountLedger: () => nextApi.getAccountLedger(),
-      paymentMethods: () => nextApi.getPaymentMethods(),
-      purchaseInvoices: () => nextApi.getPurchaseInvoices(),
-      salesInvoices: () => nextApi.getSalesInvoices(),
-      payments: () => nextApi.getPayments(),
-      roles: () => nextApi.getRoles(),
-      users: () => nextApi.getUsers(),
-      clients: () => nextApi.getClients(),
-      suppliers: () => nextApi.getSuppliers(),
-      categories: () => nextApi.getCategories(),
-      warehouses: () => nextApi.getWarehouses(),
-      products: () => nextApi.getProducts(),
-      stockLevels: () => nextApi.getStockLevels(),
-      stockMovements: () => nextApi.getStockMovements(),
-      stockSummary: () => nextApi.getStockSummary().catch(() => null),
-      companyProfile: () => nextApi.getCompanyProfile(),
-      fiscalSettings: () => nextApi.getFiscalSettings()
-    };
-    const results = await Promise.all(keys.map((key) => fetchMap[key]().then((data) => ({ key, data }))));
-    for (const { key, data } of results) {
-      switch (key) {
-        case "dashboard": setDashboard(data); break;
-        case "accountingReport": setAccountingReport(data); break;
-        case "salesReport": setSalesReport(data); break;
-        case "purchaseReport": setPurchaseReport(data); break;
-        case "paymentReport": setPaymentReport(data); break;
-        case "balanceReport": setBalanceReport(data); break;
-        case "businessDocuments": setBusinessDocuments(data); break;
-        case "deliveryNoteRegistry": setDeliveryNoteRegistry(data); break;
-        case "accountLedger": setAccountLedger(data); break;
-        case "paymentMethods": setPaymentMethods(data); break;
-        case "purchaseInvoices": setPurchaseInvoices(data); break;
-        case "salesInvoices": setSalesInvoices(data); break;
-        case "payments": setPayments(data); break;
-        case "roles": setRoles(data); break;
-        case "users": setUsers(data); break;
-        case "clients": setClients(data); break;
-        case "suppliers": setSuppliers(data); break;
-        case "categories": setCategories(data); break;
-        case "warehouses": setWarehouses(data); break;
-        case "products": setProducts(data); break;
-        case "stockLevels": setStockLevels(data); break;
-        case "stockMovements": setStockMovements(data); break;
-        case "stockSummary": setStockSummary(data); break;
-        case "companyProfile":
-          setCompanyProfile(data);
-          setCompanyProfileForm({
-            companyName: data.companyName,
-            tradeName: data.tradeName ?? "",
-            addressLine1: data.addressLine1 ?? "",
-            addressLine2: data.addressLine2 ?? "",
-            city: data.city ?? "",
-            region: data.region ?? "",
-            postalCode: data.postalCode ?? "",
-            country: data.country,
-            phone: data.phone ?? "",
-            email: data.email ?? "",
-            website: data.website ?? "",
-            taxRegistration: data.taxRegistration ?? "",
-            registerNumber: data.registerNumber ?? "",
-            defaultWarehouseId: data.defaultWarehouseId ?? ""
-          });
-          break;
-        case "fiscalSettings":
-          setFiscalSettings(data);
-          configureMoneyFormat(data.localeCode, data.currencyCode);
-          setFiscalSettingsForm({
-            currencyCode: data.currencyCode,
-            localeCode: data.localeCode,
-            defaultVatRate: String(data.defaultVatRate),
-            reducedVatRate: String(data.reducedVatRate),
-            superReducedVatRate: String(data.superReducedVatRate),
-            fodecEnabled: data.fodecEnabled,
-            fodecRate: String(data.fodecRate),
-            stampDutyEnabled: data.stampDutyEnabled,
-            stampDutyAmount: String(data.stampDutyAmount),
-            quotationValidityDays: String(data.quotationValidityDays),
-            paymentTermsDays: String(data.paymentTermsDays),
-            invoicePrefix: data.invoicePrefix,
-            deliveryPrefix: data.deliveryPrefix,
-            supplierInvoicePrefix: data.supplierInvoicePrefix,
-            quotationPrefix: data.quotationPrefix,
-            purchaseOrderPrefix: data.purchaseOrderPrefix,
-            clientOrderPrefix: data.clientOrderPrefix
-          });
-          break;
-      }
-    }
-  }
-
   async function mutate(work, nextMessage, refetchKeys = ALL_DATASET_KEYS) {
     if (!session) {
       setError("Please sign in again.");
@@ -2296,36 +2303,69 @@ function App() {
     startNewSalesEditorLocal();
   }
 
-  async function saveServer() {
+  async function testServerConnection(urlToTest?: string) {
+    const target = (urlToTest ?? serverUrl).trim().replace(/\/$/, "");
+    if (!target) return false;
+    setServerPingStatus({ checking: true });
+    try {
+      if (window.desktopBridge) {
+        const result = await window.desktopBridge.pingServer(target);
+        setServerPingStatus({ checking: false, ok: result.ok, message: result.message });
+        return result.ok;
+      }
+      const response = await fetch(`${target}/health`);
+      if (response.ok) {
+        setServerPingStatus({ checking: false, ok: true, message: "Serveur joignable (200 OK)" });
+        return true;
+      } else {
+        setServerPingStatus({ checking: false, ok: false, message: `Statut HTTP ${response.status}` });
+        return false;
+      }
+    } catch (err) {
+      setServerPingStatus({
+        checking: false,
+        ok: false,
+        message: err instanceof Error ? err.message : "Erreur de connexion",
+      });
+      return false;
+    }
+  }
+
+  async function saveServer(newUrl?: string) {
     try {
       setError(null);
       setMessage(null);
+      const rawUrl = (newUrl ?? serverUrl).trim().replace(/\/$/, "");
+      const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`;
+      if (!normalizedUrl) return;
+
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem("grossiste_api_url", normalizedUrl);
+      }
+
       if (window.desktopBridge) {
-        const result = await window.desktopBridge.pingServer(serverUrl);
-        if (!result.ok) {
-          setError(result.message);
-          return;
-        }
-        const nextRuntime = await window.desktopBridge.saveApiBaseUrl(serverUrl);
+        const nextRuntime = await window.desktopBridge.saveApiBaseUrl(normalizedUrl);
         setRuntime(nextRuntime);
         setServerUrl(nextRuntime.apiBaseUrl);
         if (session) {
           await reload(nextRuntime.apiBaseUrl, session.token);
         }
-        setMessage("Server updated");
+        setMessage(`Serveur enregistré: ${nextRuntime.apiBaseUrl}`);
         return;
       }
+
       const nextRuntime = {
         ...runtime,
-        apiBaseUrl: serverUrl.trim().replace(/\/$/, "")
+        apiBaseUrl: normalizedUrl,
       };
       setRuntime(nextRuntime);
+      setServerUrl(normalizedUrl);
       if (session) {
         await reload(nextRuntime.apiBaseUrl, session.token);
       }
-      setMessage("Server updated");
+      setMessage(`Serveur enregistré: ${normalizedUrl}`);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Unknown error");
+      setError(saveError instanceof Error ? saveError.message : "Erreur lors de l'enregistrement du serveur");
     }
   }
 
@@ -2334,13 +2374,27 @@ function App() {
       setAuthLoading(true);
       setError(null);
       setMessage(null);
-      const result = await createApi(runtime.apiBaseUrl).login({
+      const rawUrl = serverUrl.trim().replace(/\/$/, "");
+      const targetApiUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`;
+
+      // Persist server URL if modified
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem("grossiste_api_url", targetApiUrl);
+      }
+      if (window.desktopBridge && targetApiUrl !== runtime.apiBaseUrl) {
+        const nextRuntime = await window.desktopBridge.saveApiBaseUrl(targetApiUrl);
+        setRuntime(nextRuntime);
+      } else if (!window.desktopBridge) {
+        setRuntime({ ...runtime, apiBaseUrl: targetApiUrl });
+      }
+
+      const result = await createApi(targetApiUrl).login({
         email: loginEmail,
-        password: loginPassword
+        password: loginPassword,
       });
       const nextSession = {
         token: result.token,
-        user: result.user
+        user: result.user,
       };
       writeStoredSession(nextSession);
       setSession(nextSession);
@@ -2348,13 +2402,13 @@ function App() {
         await window.desktopBridge.openDashboard();
         return;
       }
-      await reload(runtime.apiBaseUrl, nextSession.token);
-      setMessage(`Welcome back, ${result.user.fullName}.`);
+      await reload(targetApiUrl, nextSession.token);
+      setMessage(`Bienvenue, ${result.user.fullName}.`);
     } catch (loginError) {
       writeStoredSession(null);
       setSession(null);
       clearWorkspace();
-      setError(loginError instanceof Error ? loginError.message : "Login failed");
+      setError(loginError instanceof Error ? loginError.message : "Connexion impossible : vérifiez vos identifiants ou l'adresse du serveur");
     } finally {
       setAuthLoading(false);
     }
@@ -4917,10 +4971,13 @@ function App() {
     const pageMarkup = printPreviewPages.map((page) => `
       <section class="sheet ${printOrientation}">
         <header class="sheet-header">
-          <div>
-            <h1>${escapePrintHtml(companyProfile?.companyName ?? "Societe")}</h1>
-            <p>${escapePrintHtml(`${companyProfile?.addressLine1 ?? ""} ${companyProfile?.city ?? ""}`.trim())}</p>
-            <p>MF: ${escapePrintHtml(companyProfile?.taxRegistration ?? "-")}</p>
+          <div class="sheet-company-brand" style="display:flex;align-items:center;gap:12px;">
+            <img src="/logo.png" alt="Logo" class="sheet-logo" style="width:48px;height:48px;object-fit:contain;border-radius:6px;" />
+            <div>
+              <h1 style="margin:0;font-size:15px;font-weight:800;">${escapePrintHtml(companyProfile?.companyName ?? "Société EL AWDA EDITIONS")}</h1>
+              <p style="margin:2px 0 0;font-size:10.5px;color:#475569;">${escapePrintHtml(`${companyProfile?.addressLine1 ?? ""} ${companyProfile?.city ?? ""}`.trim())}</p>
+              <p style="margin:1px 0 0;font-size:10.5px;color:#475569;">MF: ${escapePrintHtml(companyProfile?.taxRegistration ?? "-")}</p>
+            </div>
           </div>
           <div class="right">
             <h2>${escapePrintHtml(previewDocumentLabel)}</h2>
@@ -5176,17 +5233,54 @@ function App() {
         <div className="boot-pattern" aria-hidden="true" />
         <div className="boot-card">
           <div className="boot-logo-ring" aria-hidden="true">
-            <div className="boot-logo"><Icon name="products" /></div>
+            <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="boot-logo-img" />
           </div>
-          <p className="boot-eyebrow">Grossiste ERP</p>
-          <h1>Papeterie en gros</h1>
+          <p className="boot-eyebrow">Société EL AWDA EDITIONS</p>
+          <h1>Papeterie &amp; Édition en gros</h1>
           {error ? (
             <div className="boot-error">
-              <p className="boot-error-title">Connexion impossible</p>
+              <p className="boot-error-title">Connexion au serveur impossible</p>
               <p className="boot-error-message">{error}</p>
+              
+              <div className="boot-server-box">
+                <label className="field">
+                  <span>Adresse IP du serveur central</span>
+                  <input
+                    className="server-input"
+                    value={serverUrl}
+                    onChange={(event) => setServerUrl(event.target.value)}
+                    placeholder="http://192.168.1.50:4000 ou https://10.8.0.1"
+                  />
+                </label>
+                <div className="boot-server-presets">
+                  <button type="button" className="pill-preset" onClick={() => setServerUrl("http://localhost:4000")}>Localhost:4000</button>
+                  <button type="button" className="pill-preset" onClick={() => setServerUrl("https://10.8.0.1")}>VPN (10.8.0.1)</button>
+                </div>
+                {serverPingStatus ? (
+                  <div className={serverPingStatus.ok ? "ping-status-ok" : "ping-status-err"}>
+                    {serverPingStatus.checking ? "Vérification en cours..." : (serverPingStatus.ok ? `✓ ${serverPingStatus.message}` : `✗ ${serverPingStatus.message}`)}
+                  </div>
+                ) : null}
+              </div>
+
               <div className="boot-error-actions">
-                <button className="button boot-retry" type="button" onClick={() => setBootstrapRetryKey((key) => key + 1)}>
-                  Réessayer
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={() => void testServerConnection(serverUrl)}
+                  disabled={serverPingStatus?.checking}
+                >
+                  Tester
+                </button>
+                <button
+                  className="button primary"
+                  type="button"
+                  onClick={async () => {
+                    await saveServer(serverUrl);
+                    setBootstrapRetryKey((key) => key + 1);
+                  }}
+                >
+                  Enregistrer &amp; Réessayer
                 </button>
                 <button className="button secondary boot-logout" type="button" onClick={() => void handleLogout()}>
                   Fermer la session
@@ -5218,8 +5312,9 @@ function App() {
       <main className="auth-page">
         <div className="auth-card">
           <div className="auth-card-header">
-            <p className="auth-eyebrow-dark">Grossiste ERP</p>
-            <h1>Connexion</h1>
+            <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="auth-logo-img" />
+            <p className="auth-eyebrow-dark">Société EL AWDA EDITIONS</p>
+            <h1>Connexion ERP</h1>
             <p className="auth-sub">Entrez vos identifiants pour ouvrir l'espace de travail.</p>
           </div>
 
@@ -5256,19 +5351,43 @@ function App() {
             </button>
           </form>
 
-          <details className="auth-server-settings">
-            <summary>Parametres du serveur</summary>
-            <div className="auth-server-body">
-              <label className="field">
-                <span>Adresse API</span>
-                <input className="server-input" value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} />
-              </label>
-              <button className="button secondary auth-server-save" type="button" onClick={saveServer}>
-                Mettre a jour
-              </button>
-              <p className="panel-subtle">Utilisez l'adresse du serveur central lorsque plusieurs PC accedent a la meme base de donnees.</p>
+          <div className="auth-server-section">
+            <div className="auth-server-head">
+              <strong>Serveur central connecté :</strong>
             </div>
-          </details>
+            <div className="auth-server-input-row">
+              <input
+                className="server-input"
+                value={serverUrl}
+                onChange={(event) => setServerUrl(event.target.value)}
+                placeholder="http://localhost:4000 ou https://10.8.0.1"
+              />
+              <button
+                className="button secondary auth-test-btn"
+                type="button"
+                onClick={() => void testServerConnection(serverUrl)}
+                disabled={serverPingStatus?.checking}
+              >
+                Tester
+              </button>
+              <button
+                className="button secondary auth-save-btn"
+                type="button"
+                onClick={() => void saveServer(serverUrl)}
+              >
+                Sauver
+              </button>
+            </div>
+            <div className="boot-server-presets">
+              <button type="button" className="pill-preset" onClick={() => { setServerUrl("http://localhost:4000"); void saveServer("http://localhost:4000"); }}>Localhost:4000</button>
+              <button type="button" className="pill-preset" onClick={() => { setServerUrl("https://10.8.0.1"); void saveServer("https://10.8.0.1"); }}>VPN 10.8.0.1</button>
+            </div>
+            {serverPingStatus ? (
+              <div className={serverPingStatus.ok ? "ping-status-ok" : "ping-status-err"}>
+                {serverPingStatus.checking ? "Vérification en cours..." : (serverPingStatus.ok ? `✓ ${serverPingStatus.message}` : `✗ ${serverPingStatus.message}`)}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className="auth-page-footer">
@@ -5325,10 +5444,10 @@ function App() {
       {!isStandaloneFeatureWindow ? (
         <aside className={sidebarCollapsed ? "sidebar collapsed" : "sidebar"}>
           <div className="sidebar-brand-lockup">
-            <div className="brand-badge"><Icon name="products" /></div>
+            <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="sidebar-brand-logo" />
             <div className="sidebar-brand-copy">
-              <strong>Commercial ERP</strong>
-              <span>Grossiste Papeterie Tunisie</span>
+              <strong>EL AWDA EDITIONS</strong>
+              <span>Édition &amp; Papeterie en gros</span>
             </div>
           </div>
 
@@ -5370,9 +5489,9 @@ function App() {
         {!isStandaloneFeatureWindow ? (
           <header className="workspace-header">
             <div className="workspace-title-block">
-              <p className="eyebrow">Commercial ERP</p>
-              <h1>Commercial ERP</h1>
-              <p className="lead">Grossiste Papeterie Tunisie</p>
+              <p className="eyebrow">Société EL AWDA EDITIONS</p>
+              <h1>EL AWDA EDITIONS</h1>
+              <p className="lead">Édition &amp; Papeterie en gros</p>
             </div>
             <label className="workspace-global-search">
               <Icon name="search" />
@@ -5380,6 +5499,18 @@ function App() {
               <kbd>Ctrl + K</kbd>
             </label>
             <div className="workspace-status-cluster">
+              <button
+                className="topbar-server-pill"
+                type="button"
+                title="Serveur central connecté - Cliquez pour changer l'adresse IP"
+                onClick={() => {
+                  setServerPingStatus(null);
+                  setShowServerModal(true);
+                }}
+              >
+                <span className="server-status-dot active" />
+                <span className="server-status-label">{serverUrl.replace(/^https?:\/\//, "")}</span>
+              </button>
               <div className="workspace-clock">
                 <strong>{now.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</strong>
                 <span>{now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
@@ -5389,7 +5520,7 @@ function App() {
                 <span className="notification-dot">!</span>
               </button>
               <div className="user-pill">
-                <span className="user-avatar">{userInitials}</span>
+                <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="user-avatar user-avatar-logo" />
                 <div>
                   <strong>{session.user.fullName}</strong>
                   <span>{session.user.roleName}</span>
@@ -5402,6 +5533,76 @@ function App() {
 
         {error ? <div className="inline-alert">{error}</div> : null}
         {message ? <div className="inline-success">{message}</div> : null}
+
+        {showServerModal ? (
+          <div className="modal-overlay" onClick={() => setShowServerModal(false)}>
+            <div className="modal-card server-config-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <div>
+                  <p className="eyebrow">Réseau &amp; Connectivité</p>
+                  <h3>Adresse du serveur central</h3>
+                </div>
+                <button type="button" className="close-btn" onClick={() => setShowServerModal(false)}>×</button>
+              </div>
+
+              <div className="modal-body">
+                <p className="server-modal-desc">
+                  Indiquez l'adresse IP et le port du serveur central ERP (ex: <code>http://192.168.1.50:4000</code> ou <code>https://10.8.0.1</code> via WireGuard VPN).
+                </p>
+
+                <label className="field">
+                  <span>Adresse URL de l'API</span>
+                  <input
+                    className="server-input"
+                    value={serverUrl}
+                    onChange={(e) => setServerUrl(e.target.value)}
+                    placeholder="http://192.168.1.50:4000 ou https://10.8.0.1"
+                  />
+                </label>
+
+                <div className="boot-server-presets">
+                  <button type="button" className="pill-preset" onClick={() => setServerUrl("http://localhost:4000")}>Localhost:4000</button>
+                  <button type="button" className="pill-preset" onClick={() => setServerUrl("https://10.8.0.1")}>VPN 10.8.0.1</button>
+                  <button type="button" className="pill-preset" onClick={() => setServerUrl("http://192.168.1.50:4000")}>LAN 192.168.1.50</button>
+                </div>
+
+                {serverPingStatus ? (
+                  <div className={serverPingStatus.ok ? "ping-status-ok" : "ping-status-err"}>
+                    {serverPingStatus.checking ? "Test de connectivité en cours..." : (serverPingStatus.ok ? `✓ ${serverPingStatus.message}` : `✗ ${serverPingStatus.message}`)}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="modal-actions">
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={() => void testServerConnection(serverUrl)}
+                  disabled={serverPingStatus?.checking}
+                >
+                  Tester la connexion
+                </button>
+                <button
+                  className="button primary"
+                  type="button"
+                  onClick={async () => {
+                    await saveServer(serverUrl);
+                    setShowServerModal(false);
+                  }}
+                >
+                  Enregistrer &amp; Appliquer
+                </button>
+                <button
+                  className="button secondary"
+                  type="button"
+                  onClick={() => setShowServerModal(false)}
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <section className="window-stage">
           <article className={isStandaloneFeatureWindow ? "standalone-window-shell" : "window-shell"}>
@@ -8643,10 +8844,13 @@ function App() {
                           <div className="print-preview-canvas">
                             <div className={`print-sheet ${printOrientation}`} style={{ transform: `scale(${printZoom})`, transformOrigin: "top center" }}>
                               <div className="print-sheet-header">
-                                <div>
-                                  <h2>{companyProfile?.companyName ?? "Societe"}</h2>
-                                  <p>{companyProfile?.addressLine1 ?? ""} {companyProfile?.city ?? ""}</p>
-                                  <p>MF: {companyProfile?.taxRegistration ?? "-"}</p>
+                                <div className="print-company-brand">
+                                  <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="print-company-logo" />
+                                  <div>
+                                    <h2>{companyProfile?.companyName ?? "Société EL AWDA EDITIONS"}</h2>
+                                    <p>{companyProfile?.addressLine1 ?? ""} {companyProfile?.city ?? ""}</p>
+                                    <p>MF: {companyProfile?.taxRegistration ?? "-"}</p>
+                                  </div>
                                 </div>
                                 <div className="right-align">
                                   <h2>{previewDocumentLabel}</h2>
@@ -8726,10 +8930,13 @@ function App() {
                       <div className="print-preview-canvas">
                         <div className={`print-sheet ${printOrientation}`} style={{ transform: `scale(${printZoom})`, transformOrigin: "top center" }}>
                           <div className="print-sheet-header">
-                            <div>
-                              <h2>{companyProfile?.companyName ?? "Societe"}</h2>
-                              <p>{companyProfile?.addressLine1 ?? ""} {companyProfile?.city ?? ""}</p>
-                              <p>MF: {companyProfile?.taxRegistration ?? "-"}</p>
+                            <div className="print-company-brand">
+                              <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="print-company-logo" />
+                              <div>
+                                <h2>{companyProfile?.companyName ?? "Société EL AWDA EDITIONS"}</h2>
+                                <p>{companyProfile?.addressLine1 ?? ""} {companyProfile?.city ?? ""}</p>
+                                <p>MF: {companyProfile?.taxRegistration ?? "-"}</p>
+                              </div>
                             </div>
                             <div className="right-align">
                               <h2>{previewDocumentLabel}</h2>
@@ -8757,6 +8964,10 @@ function App() {
                     </div>
                   </div>
                 </div>
+              ) : null}
+
+              {active === "audit" ? (
+                <AuditLogsWindow api={api} />
               ) : null}
 
               {active === "settings" ? (

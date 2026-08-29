@@ -1,3 +1,5 @@
+import dotenv from "dotenv";
+dotenv.config();
 import { PrismaClient } from "@prisma/client";
 
 declare global {
@@ -8,7 +10,7 @@ declare global {
 export const prisma =
   globalThis.__grossistePrisma__ ??
   new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["query", "warn", "error"] : ["error"],
+    log: process.env.DEBUG_PRISMA === "true" ? ["query", "warn", "error"] : ["error"],
   });
 
 if (process.env.NODE_ENV !== "production") {

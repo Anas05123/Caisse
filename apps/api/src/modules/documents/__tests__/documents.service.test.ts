@@ -194,4 +194,35 @@ describe("documents.service P0 safeguards", () => {
     expect(result.id).toBe("doc-2");
     expect(result.type).toBe("SALES_INVOICE");
   });
+
+  it("blocks concurrent edit when another user validates the document (Item 5 Concurrency)", async () => {
+    transactionMock.$queryRaw.mockResolvedValue([{ id: "doc-1" }]);
+    // Simulate User A's transaction validated the document just before User B's update acquires lock
+    transactionMock.businessDocument.findUnique.mockResolvedValueOnce(
+      buildMappedDocument({ status: "VALIDATED" }),
+    );
+
+    const updateInput = {
+      type: "DELIVERY_NOTE" as const,
+      issueDate: new Date(),
+      clientId: "client-1",
+      warehouseId: "wh-1",
+      lines: [
+        {
+          productId: "prod-1",
+          quantity: 5,
+          unitPrice: 50,
+          discountAmount: 0,
+          taxRate: 19,
+        },
+      ],
+    };
+
+    await expect(
+      import("../documents.service.js").then((m) =>
+        m.updateBusinessDocument("doc-1", updateInput as any),
+      ),
+    ).rejects.toThrow("Validated or cancelled documents cannot be edited");
+  });
 });
+

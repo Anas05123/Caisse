@@ -11,6 +11,10 @@ import { badRequest, notFound } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber, toIsoString } from "../../lib/serialize.js";
 import { applyStockDeltaTransaction } from "../inventory/inventory.service.js";
+import {
+  adjustPartnerBalanceTransaction,
+  recordPartnerLedgerEntryTransaction,
+} from "../partners/partners.service.js";
 
 function contains(search?: string) {
   return search ? { contains: search, mode: "insensitive" as const } : undefined;
@@ -738,25 +742,20 @@ export async function validateSalesInvoice(id: string, validatedById?: string | 
       });
     }
 
-    await transaction.client.update({
-      where: { id: invoice.clientId },
-      data: {
-        currentBalance: {
-          increment: totalAmount,
-        },
-      },
+    await adjustPartnerBalanceTransaction(transaction, {
+      partnerType: "CLIENT",
+      partnerId: invoice.clientId,
+      balanceDelta: totalAmount,
     });
 
-    await transaction.accountLedgerEntry.create({
-      data: {
-        partnerType: "CLIENT",
-        clientId: invoice.clientId,
-        documentId: null,
-        entryDate: invoice.issueDate,
-        description: `Posted sales invoice ${invoice.invoiceNumber}`,
-        debitAmount: totalAmount,
-        creditAmount: 0,
-      },
+    await recordPartnerLedgerEntryTransaction(transaction, {
+      partnerType: "CLIENT",
+      partnerId: invoice.clientId,
+      documentId: null,
+      entryDate: invoice.issueDate,
+      description: `Posted sales invoice ${invoice.invoiceNumber}`,
+      debitAmount: totalAmount,
+      creditAmount: 0,
     });
 
     const posted = await transaction.salesInvoice.findUnique({
@@ -1009,25 +1008,20 @@ export async function createSalesInvoice(input: {
         });
       }
 
-      await transaction.client.update({
-        where: { id: input.clientId },
-        data: {
-          currentBalance: {
-            increment: totalAmount,
-          },
-        },
+      await adjustPartnerBalanceTransaction(transaction, {
+        partnerType: "CLIENT",
+        partnerId: input.clientId,
+        balanceDelta: totalAmount,
       });
 
-      await transaction.accountLedgerEntry.create({
-        data: {
-          partnerType: "CLIENT",
-          clientId: input.clientId,
-          documentId: null,
-          entryDate: input.issueDate,
-          description: `Posted sales invoice ${invoice.invoiceNumber}`,
-          debitAmount: totalAmount,
-          creditAmount: 0,
-        },
+      await recordPartnerLedgerEntryTransaction(transaction, {
+        partnerType: "CLIENT",
+        partnerId: input.clientId,
+        documentId: null,
+        entryDate: input.issueDate,
+        description: `Posted sales invoice ${invoice.invoiceNumber}`,
+        debitAmount: totalAmount,
+        creditAmount: 0,
       });
     }
 
@@ -1132,13 +1126,10 @@ export async function createPayment(input: {
         throw badRequest("Payment amount exceeds the client balance");
       }
 
-      await transaction.client.update({
-        where: { id: lockedClient.id },
-        data: {
-          currentBalance: {
-            decrement: input.amount,
-          },
-        },
+      await adjustPartnerBalanceTransaction(transaction, {
+        partnerType: "CLIENT",
+        partnerId: lockedClient.id,
+        balanceDelta: -input.amount,
       });
     } else {
       if (!supplierId && !purchaseInvoiceId) {

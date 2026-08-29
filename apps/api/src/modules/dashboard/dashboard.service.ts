@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
-import { listStockLevels } from "../inventory/inventory.service.js";
+import { countActiveProducts, listStockLevels } from "../inventory/inventory.service.js";
+import { countActivePartners } from "../partners/partners.service.js";
 
 type DashboardDocumentStatusKey = "draft" | "validated" | "cancelled";
 
@@ -14,9 +15,9 @@ export async function getDashboardSummary() {
     recentDocumentsRaw,
     lowStock,
   ] = await Promise.all([
-    prisma.client.count({ where: { isActive: true } }),
-    prisma.supplier.count({ where: { isActive: true } }),
-    prisma.product.count({ where: { isActive: true } }),
+    countActivePartners("CLIENT"),
+    countActivePartners("SUPPLIER"),
+    countActiveProducts(),
     prisma.salesInvoice.count({
       where: {
         status: "POSTED",

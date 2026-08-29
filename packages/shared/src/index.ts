@@ -32,6 +32,34 @@ export type BusinessDocumentStatus = "DRAFT" | "VALIDATED" | "CANCELLED";
 export type DocumentLinkType = "GENERATED_FROM" | "CORRECTION_OF";
 export type AccountPartnerType = "CLIENT" | "SUPPLIER";
 export type VatLiabilityStatus = "ASSUJETTI" | "NON_ASSUJETTI" | "EXONERE";
+export type EInvoiceStatus = "PENDING" | "SUBMITTED" | "ACCEPTED" | "REJECTED" | "CANCELLED";
+
+export interface EInvoiceRecordDTO {
+  id: string;
+  documentId: string;
+  ttnReference: string | null;
+  status: EInvoiceStatus;
+  format: string;
+  submittedAt: string | null;
+  validatedAt: string | null;
+  qrCodeData: string | null;
+  rejectionCode: string | null;
+  rejectionReason: string | null;
+  retryCount: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EInvoiceAuditLogDTO {
+  id: string;
+  eInvoiceRecordId: string;
+  action: string;
+  previousStatus: EInvoiceStatus | null;
+  newStatus: EInvoiceStatus;
+  details: string | null;
+  createdAt: string;
+}
 
 export interface DashboardMetric {
   key: string;
@@ -567,6 +595,8 @@ export interface CompanyProfileRecord {
 export interface FiscalSettingsRecord {
   id: string;
   currencyCode: string;
+  currencySymbol: string;
+  activeLanguage: string;
   localeCode: string;
   defaultVatRate: number;
   reducedVatRate: number;
@@ -612,6 +642,89 @@ export interface AccountingReportRecord {
   netVatDue: number;
   overdueSalesInvoices: SalesInvoiceRecord[];
   overduePurchaseInvoices: PurchaseInvoiceRecord[];
+}
+
+export interface MonthlySummaryMonth {
+  monthKey: string;
+  monthLabel: string;
+  invoicedSalesHT: number;
+  invoicedSalesTTC: number;
+  salesInvoiceCount: number;
+  collectedAmount: number;
+  invoicedPurchasesHT: number;
+  invoicedPurchasesTTC: number;
+  purchaseInvoiceCount: number;
+  disbursedAmount: number;
+  netMarginHT: number;
+}
+
+export interface MonthlyRevenuePurchaseSummary {
+  year: number;
+  months: MonthlySummaryMonth[];
+  yearTotals: {
+    totalInvoicedSalesHT: number;
+    totalInvoicedSalesTTC: number;
+    totalCollected: number;
+    totalInvoicedPurchasesHT: number;
+    totalInvoicedPurchasesTTC: number;
+    totalDisbursed: number;
+    totalNetMarginHT: number;
+  };
+}
+
+export interface DetailedAgingPartner {
+  id: string;
+  code: string;
+  name: string;
+  totalBalance: number;
+  current: number;
+  days30: number;
+  days60: number;
+  days90: number;
+  city: string | null;
+  phone: string | null;
+}
+
+export interface DetailedAgingSummary {
+  asOfDate: string;
+  receivables: {
+    total: number;
+    buckets: AgingBucketRecord;
+    topDebtors: DetailedAgingPartner[];
+  };
+  payables: {
+    total: number;
+    buckets: AgingBucketRecord;
+    topCreditors: DetailedAgingPartner[];
+  };
+}
+
+export interface CategoryStockValuation {
+  categoryId: string;
+  categoryName: string;
+  productCount: number;
+  totalQuantity: number;
+  costValuation: number;
+  saleValuation: number;
+}
+
+export interface WarehouseStockValuation {
+  warehouseId: string;
+  warehouseName: string;
+  totalQuantity: number;
+  costValuation: number;
+}
+
+export interface StockValuationSummary {
+  totalProducts: number;
+  activeProducts: number;
+  totalQuantityOnHand: number;
+  totalCostValuationHT: number;
+  totalWholesaleValuationHT: number;
+  potentialGrossMarginHT: number;
+  potentialMarginRatePercent: number;
+  categories: CategoryStockValuation[];
+  warehouses: WarehouseStockValuation[];
 }
 
 export interface ReportTotals {

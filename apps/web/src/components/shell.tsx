@@ -179,7 +179,7 @@ export function CompactHeader(props: CompactHeaderProps) {
       {props.user ? (
         <div className="compact-header-user" title={props.user.fullName}>
           <span className="compact-notification" data-count={notificationCount > 0 ? notificationCount : undefined} aria-label="Notifications">!</span>
-          <span className="compact-user-avatar">{props.user.fullName.slice(0, 1).toUpperCase()}</span>
+          <img src="/logo.png" alt="Société EL AWDA EDITIONS" className="compact-user-avatar compact-user-avatar-logo" />
           <span className="compact-user-meta">
             <strong>{props.user.fullName}</strong>
             <small>{props.user.roleName}</small>

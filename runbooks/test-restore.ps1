@@ -74,7 +74,7 @@ try {
     
     $AllOk = $true
     foreach ($Table in $Tables) {
-        $Count = docker exec -t $ContainerName psql -U $DbUser -d $TestDbName -t -c "SELECT COUNT(*) FROM \"$Table\";"
+        $Count = docker exec -t $ContainerName psql -U $DbUser -d $TestDbName -t -P pager=off -c "SELECT COUNT(*) FROM \`"$Table\`";"
         $CleanCount = $Count.Trim()
         Write-Host "   Table '$Table': $CleanCount records found" -ForegroundColor DarkGreen
     }

@@ -4,6 +4,7 @@ import { asyncHandler } from "../lib/errors.js";
 import { parseBody, parseQuery } from "../lib/http.js";
 import { requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
 import type { AuthenticatedRequest } from "../modules/auth/auth.types.js";
+import { extractAuditContext } from "../modules/audit/audit.service.js";
 import {
   inventoryListQuerySchema,
   productImportSchema,
@@ -47,7 +48,7 @@ inventoryRouter.post(
   requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, productInputSchema);
-    response.status(201).json(await createProduct(input));
+    response.status(201).json(await createProduct(input, extractAuditContext(request)));
   }),
 );
 
@@ -57,7 +58,7 @@ inventoryRouter.put(
   requirePermission("products.manage"),
   asyncHandler(async (request, response) => {
     const input = parseBody(request, productInputSchema);
-    response.json(await updateProduct(String(request.params.id), input));
+    response.json(await updateProduct(String(request.params.id), input, extractAuditContext(request)));
   }),
 );
 

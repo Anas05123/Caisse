@@ -52,6 +52,8 @@ function mapFiscalSettings(fiscalSettings: Awaited<ReturnType<typeof ensureSetti
   return {
     id: fiscalSettings.id,
     currencyCode: fiscalSettings.currencyCode,
+    currencySymbol: fiscalSettings.currencySymbol || "DT",
+    activeLanguage: fiscalSettings.activeLanguage || "fr",
     localeCode: fiscalSettings.localeCode,
     defaultVatRate: decimalToNumber(fiscalSettings.defaultVatRate),
     reducedVatRate: decimalToNumber(fiscalSettings.reducedVatRate),
@@ -149,6 +151,8 @@ export async function updateCompanyProfile(input: {
 
 export async function updateFiscalSettings(input: {
   currencyCode: string;
+  currencySymbol?: string;
+  activeLanguage?: string;
   localeCode: string;
   defaultVatRate: number;
   reducedVatRate: number;
@@ -168,10 +172,16 @@ export async function updateFiscalSettings(input: {
 }) {
   const fiscalSettings = await prisma.fiscalSettings.upsert({
     where: { id: "default" },
-    update: input,
+    update: {
+      ...input,
+      currencySymbol: input.currencySymbol ?? "DT",
+      activeLanguage: input.activeLanguage ?? "fr",
+    },
     create: {
       id: "default",
       ...input,
+      currencySymbol: input.currencySymbol ?? "DT",
+      activeLanguage: input.activeLanguage ?? "fr",
     },
   });
 

@@ -27,3 +27,7 @@ apps/desktop/release-test
 *.exe
 *.blockmap
 *.sql
+scratch/
+*.pem
+*.crt
+.agent/

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from "electron";
 import { autoUpdater } from "electron-updater";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 interface DesktopConfig {
@@ -85,6 +86,7 @@ const sectionWindowPresets: Record<string, WindowSizePreset> = {
   warehouses: { width: 1320, height: 820, minWidth: 1040, minHeight: 640, marginX: 40, marginY: 52 },
   roles: { width: 1320, height: 820, minWidth: 1040, minHeight: 640, marginX: 40, marginY: 52 },
   users: { width: 1380, height: 860, minWidth: 1080, minHeight: 660, marginX: 32, marginY: 44 },
+  audit: { width: 1680, height: 960, minWidth: 1200, minHeight: 740, marginX: 16, marginY: 24 },
 };
 
 const defaultMainWindowPreset: WindowSizePreset = {
@@ -122,6 +124,7 @@ const sectionWindowTitles: Record<string, string> = {
   warehouses: "Depots",
   roles: "Roles",
   users: "Utilisateurs",
+  audit: "Journal d'Audit",
 };
 
 function clampWindowDimension(target: number, workAreaDimension: number, margin: number, minimum: number) {
@@ -129,8 +132,14 @@ function clampWindowDimension(target: number, workAreaDimension: number, margin:
   return Math.max(Math.min(minimum, available), Math.min(target, available));
 }
 
+function getAppIconPath() {
+  const iconInResources = path.join(__dirname, "..", "resources", "icon.png");
+  const iconPackaged = path.join(process.resourcesPath, "icon.png");
+  return app.isPackaged ? iconPackaged : iconInResources;
+}
+
 function getWindowTitle(section: string | undefined, query: Record<string, string> | undefined) {
-  const productName = "Grossiste ERP";
+  const productName = "EL AWDA EDITIONS";
 
   if (!section) {
     return `Accueil - ${productName}`;
@@ -227,11 +236,20 @@ async function saveConfig(nextConfig: DesktopConfig) {
 }
 
 function getRuntime() {
+  let osUser = "DesktopUser";
+  try {
+    osUser = os.userInfo().username;
+  } catch {
+    osUser = process.env.USERNAME || process.env.USER || "DesktopUser";
+  }
+
   return {
     isDesktop: true,
     apiBaseUrl: currentConfig.apiBaseUrl,
     platform: process.platform,
     version: app.getVersion(),
+    hostname: os.hostname(),
+    osUser,
   };
 }
 
@@ -348,6 +366,7 @@ async function createAppWindow(section?: string, query?: Record<string, string>)
 
   const mainWindow = new BrowserWindow({
     title,
+    icon: getAppIconPath(),
     width,
     height,
     minWidth,

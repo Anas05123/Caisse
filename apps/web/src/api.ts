@@ -31,7 +31,10 @@ import type {
   WarehouseRecord,
 } from "@grossiste/shared";
 
-export const defaultApiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000";
+export const defaultApiBaseUrl =
+  (typeof window !== "undefined" && window.localStorage?.getItem("grossiste_api_url")) ||
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:4000";
 
 export class ApiError extends Error {
   status?: number;
@@ -65,6 +68,34 @@ function buildUrl(baseUrl: string, path: string, query?: Record<string, string |
   return url.toString();
 }
 
+let cachedRuntime: { hostname?: string; osUser?: string } | null = null;
+
+async function getClientWorkstationHeaders(): Promise<Record<string, string>> {
+  if (cachedRuntime) {
+    return {
+      ...(cachedRuntime.hostname ? { "X-Client-Hostname": cachedRuntime.hostname } : {}),
+      ...(cachedRuntime.osUser ? { "X-Client-User": cachedRuntime.osUser } : {}),
+    };
+  }
+
+  if (typeof window !== "undefined" && (window as unknown as { desktopBridge?: { getRuntime?: () => Promise<{ hostname?: string; osUser?: string }> } }).desktopBridge?.getRuntime) {
+    try {
+      const runtime = await (window as unknown as { desktopBridge: { getRuntime: () => Promise<{ hostname?: string; osUser?: string }> } }).desktopBridge.getRuntime();
+      if (runtime) {
+        cachedRuntime = { hostname: runtime.hostname, osUser: runtime.osUser };
+        return {
+          ...(runtime.hostname ? { "X-Client-Hostname": runtime.hostname } : {}),
+          ...(runtime.osUser ? { "X-Client-User": runtime.osUser } : {}),
+        };
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  return {};
+}
+
 async function request<T>(
   baseUrl: string,
   path: string,
@@ -72,9 +103,11 @@ async function request<T>(
   query?: Record<string, string | number | boolean | undefined>,
   authToken?: string | null,
 ): Promise<T> {
+  const workstationHeaders = await getClientWorkstationHeaders();
   const response = await fetch(buildUrl(baseUrl, path, query), {
     headers: {
       "Content-Type": "application/json",
+      ...workstationHeaders,
       ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       ...(init?.headers ?? {}),
     },
@@ -99,8 +132,10 @@ async function requestBlob(
   query?: Record<string, string | number | boolean | undefined>,
   authToken?: string | null,
 ): Promise<Blob> {
+  const workstationHeaders = await getClientWorkstationHeaders();
   const response = await fetch(buildUrl(baseUrl, path, query), {
     headers: {
+      ...workstationHeaders,
       ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
     },
   });
@@ -402,9 +437,52 @@ export function createApi(baseUrl: string, authToken?: string | null) {
       requestBlob(normalizedBaseUrl, `/api/business-documents/${id}/pdf`, undefined, authToken),
     getAccountLedger: (query?: Record<string, string | boolean | undefined>) =>
       request<AccountLedgerEntryRecord[]>(normalizedBaseUrl, "/api/account-ledger", undefined, query, authToken),
+    getAuditLogs: (filters?: AuditLogQueryFilters) =>
+      request<AuditLogsResponse>(normalizedBaseUrl, "/api/audit-logs", undefined, filters as Record<string, string | number | boolean | undefined>, authToken),
+    getAuditLogById: (id: string) =>
+      request<AuditLogRecord>(normalizedBaseUrl, `/api/audit-logs/${id}`, undefined, undefined, authToken),
     exportPdf: () =>
       requestBlob(normalizedBaseUrl, "/api/reports/overview/export/pdf", undefined, authToken),
     exportExcel: () =>
       requestBlob(normalizedBaseUrl, "/api/reports/overview/export/excel", undefined, authToken),
   };
+}
+
+export interface AuditLogRecord {
+  id: string;
+  userId: string | null;
+  userFullName: string | null;
+  userEmail: string | null;
+  clientIp: string | null;
+  clientHost: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  entityLabel: string | null;
+  oldValues: Record<string, unknown> | null;
+  newValues: Record<string, unknown> | null;
+  details: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogsResponse {
+  items: AuditLogRecord[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface AuditLogQueryFilters {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  action?: string;
+  entityType?: string;
+  userId?: string;
+  clientHost?: string;
+  dateFrom?: string;
+  dateTo?: string;
 }

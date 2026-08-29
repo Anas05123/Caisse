@@ -10,7 +10,16 @@ import {
 } from "../lib/reporting.js";
 import { parseQuery } from "../lib/http.js";
 import { requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
-import { getAccountingReport, getBalanceReport, getPaymentReport, getPurchaseReport, getSalesReport } from "../modules/reports/reports.service.js";
+import {
+  getAccountingReport,
+  getBalanceReport,
+  getDetailedAgingSummary,
+  getMonthlyRevenuePurchaseSummary,
+  getPaymentReport,
+  getPurchaseReport,
+  getSalesReport,
+  getStockValuationSummary,
+} from "../modules/reports/reports.service.js";
 import { reportQuerySchema } from "../modules/reports/reports.schemas.js";
 
 export const reportsRouter = Router();
@@ -138,5 +147,33 @@ reportsRouter.get(
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", 'attachment; filename="grossiste-payment-report.xlsx"');
     res.send(workbook);
+  }),
+);
+
+reportsRouter.get(
+  "/monthly-summary",
+  requireAuth,
+  requirePermission("accounting.view"),
+  asyncHandler(async (req, res) => {
+    const yearParam = req.query.year ? Number(req.query.year) : undefined;
+    res.json(await getMonthlyRevenuePurchaseSummary(yearParam));
+  }),
+);
+
+reportsRouter.get(
+  "/aging-summary",
+  requireAuth,
+  requirePermission("accounting.view"),
+  asyncHandler(async (_req, res) => {
+    res.json(await getDetailedAgingSummary());
+  }),
+);
+
+reportsRouter.get(
+  "/stock-valuation",
+  requireAuth,
+  requirePermission("inventory.view"),
+  asyncHandler(async (_req, res) => {
+    res.json(await getStockValuationSummary());
   }),
 );

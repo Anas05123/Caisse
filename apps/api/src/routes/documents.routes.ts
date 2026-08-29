@@ -7,6 +7,7 @@ import { prisma } from "../lib/prisma.js";
 import { createBusinessDocumentPdf } from "../lib/reporting.js";
 import type { AuthenticatedRequest } from "../modules/auth/auth.types.js";
 import { requireAnyPermission, requireAuth, requirePermission } from "../modules/auth/auth.middleware.js";
+import { extractAuditContext } from "../modules/audit/audit.service.js";
 import {
   accountLedgerQuerySchema,
   businessDocumentInputSchema,
@@ -175,6 +176,7 @@ documentsRouter.post(
       await validateBusinessDocument(
         String(request.params.id),
         (request as AuthenticatedRequest).auth?.user.id ?? null,
+        extractAuditContext(request),
       ),
     );
   }),
@@ -185,7 +187,7 @@ documentsRouter.post(
   requireAuth,
   requireExistingDocumentPermission(),
   asyncHandler(async (request, response) => {
-    response.json(await cancelBusinessDocument(String(request.params.id)));
+    response.json(await cancelBusinessDocument(String(request.params.id), extractAuditContext(request)));
   }),
 );
 

@@ -15,6 +15,8 @@ import { partnersRouter } from "./routes/partners.routes.js";
 import { referenceRouter } from "./routes/reference.routes.js";
 import { reportsRouter } from "./routes/reports.routes.js";
 import { settingsRouter } from "./routes/settings.routes.js";
+import { auditRouter } from "./routes/audit.routes.js";
+import { einvoicingRouter } from "./routes/einvoicing.routes.js";
 import { requireAuth } from "./modules/auth/auth.middleware.js";
 
 function isAllowedOrigin(origin?: string): boolean {
@@ -125,5 +127,7 @@ app.use("/api", requireAuth, commerceRouter);
 app.use("/api", requireAuth, documentsRouter);
 app.use("/api/settings", requireAuth, settingsRouter);
 app.use("/api/reports", requireAuth, reportsRouter);
+app.use("/api/einvoicing", requireAuth, einvoicingRouter);
+app.use("/api", requireAuth, auditRouter);
 
 app.use(errorHandler);

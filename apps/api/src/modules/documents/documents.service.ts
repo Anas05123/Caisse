@@ -11,6 +11,12 @@ import { badRequest, notFound } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber, toIsoString } from "../../lib/serialize.js";
 import { applyStockDeltaTransaction } from "../inventory/inventory.service.js";
+import { recordAuditLog, type AuditContext } from "../audit/audit.service.js";
+import { EInvoicingService } from "../einvoicing/einvoicing.service.js";
+import {
+  adjustPartnerBalanceTransaction,
+  recordPartnerLedgerEntryTransaction,
+} from "../partners/partners.service.js";
 
 function contains(search?: string) {
   return search ? { contains: search, mode: "insensitive" as const } : undefined;
@@ -785,76 +791,61 @@ async function createAccountEntryForDocument(
   const totalAmount = decimalToNumber(document.totalAmount);
 
   if (document.type === "SALES_INVOICE") {
-    await transaction.accountLedgerEntry.create({
-      data: {
-        partnerType: "CLIENT",
-        clientId: document.clientId,
-        documentId: document.id,
-        entryDate: document.issueDate,
-        description: `Validated sales invoice ${document.documentNumber}`,
-        debitAmount: totalAmount,
-        creditAmount: 0,
-      },
+    await recordPartnerLedgerEntryTransaction(transaction, {
+      partnerType: "CLIENT",
+      partnerId: document.clientId!,
+      documentId: document.id,
+      entryDate: document.issueDate,
+      description: `Validated sales invoice ${document.documentNumber}`,
+      debitAmount: totalAmount,
+      creditAmount: 0,
     });
 
     if (document.clientId) {
-      await transaction.client.update({
-        where: { id: document.clientId },
-        data: {
-          currentBalance: {
-            increment: totalAmount,
-          },
-        },
+      await adjustPartnerBalanceTransaction(transaction, {
+        partnerType: "CLIENT",
+        partnerId: document.clientId,
+        balanceDelta: totalAmount,
       });
     }
   }
 
   if (document.type === "CREDIT_NOTE") {
-    await transaction.accountLedgerEntry.create({
-      data: {
-        partnerType: "CLIENT",
-        clientId: document.clientId,
-        documentId: document.id,
-        entryDate: document.issueDate,
-        description: `Validated credit note ${document.documentNumber}`,
-        debitAmount: 0,
-        creditAmount: totalAmount,
-      },
+    await recordPartnerLedgerEntryTransaction(transaction, {
+      partnerType: "CLIENT",
+      partnerId: document.clientId!,
+      documentId: document.id,
+      entryDate: document.issueDate,
+      description: `Validated credit note ${document.documentNumber}`,
+      debitAmount: 0,
+      creditAmount: totalAmount,
     });
 
     if (document.clientId) {
-      await transaction.client.update({
-        where: { id: document.clientId },
-        data: {
-          currentBalance: {
-            decrement: totalAmount,
-          },
-        },
+      await adjustPartnerBalanceTransaction(transaction, {
+        partnerType: "CLIENT",
+        partnerId: document.clientId,
+        balanceDelta: -totalAmount,
       });
     }
   }
 
   if (document.type === "SUPPLIER_INVOICE") {
-    await transaction.accountLedgerEntry.create({
-      data: {
-        partnerType: "SUPPLIER",
-        supplierId: document.supplierId,
-        documentId: document.id,
-        entryDate: document.issueDate,
-        description: `Validated supplier invoice ${document.documentNumber}`,
-        debitAmount: 0,
-        creditAmount: totalAmount,
-      },
+    await recordPartnerLedgerEntryTransaction(transaction, {
+      partnerType: "SUPPLIER",
+      partnerId: document.supplierId!,
+      documentId: document.id,
+      entryDate: document.issueDate,
+      description: `Validated supplier invoice ${document.documentNumber}`,
+      debitAmount: 0,
+      creditAmount: totalAmount,
     });
 
     if (document.supplierId) {
-      await transaction.supplier.update({
-        where: { id: document.supplierId },
-        data: {
-          currentBalance: {
-            increment: totalAmount,
-          },
-        },
+      await adjustPartnerBalanceTransaction(transaction, {
+        partnerType: "SUPPLIER",
+        partnerId: document.supplierId,
+        balanceDelta: totalAmount,
       });
     }
   }
@@ -896,8 +887,8 @@ async function updateSourceFulfillment(
   }
 }
 
-export async function validateBusinessDocument(id: string, validatedById?: string | null) {
-  return prisma.$transaction(async (transaction) => {
+export async function validateBusinessDocument(id: string, validatedById?: string | null, ctx?: AuditContext) {
+  const result = await prisma.$transaction(async (transaction) => {
     const exists = await lockBusinessDocumentRow(transaction, id);
 
     if (!exists) {
@@ -1017,9 +1008,32 @@ export async function validateBusinessDocument(id: string, validatedById?: strin
 
     return mapBusinessDocument(updated);
   });
+
+  if (ctx) {
+    await recordAuditLog(ctx, {
+      action: "DOCUMENT_VALIDATED",
+      entityType: "BusinessDocument",
+      entityId: id,
+      entityLabel: `${result.type} ${result.documentNumber}`,
+      oldValues: { status: "DRAFT" },
+      newValues: { status: "VALIDATED", totalAmount: result.totalAmount },
+      details: `Validation document : ${result.type} ${result.documentNumber} (${result.totalAmount.toFixed(3)} DT)`,
+    });
+  }
+
+  if (["SALES_INVOICE", "CREDIT_NOTE"].includes(result.type)) {
+    // Non-blocking e-invoicing generation & TTN El Fatoora queueing (Tunisia 2026 Article 53)
+    new EInvoicingService(prisma)
+      .generateAndQueueEInvoice(id)
+      .catch((err) => {
+        console.warn(`[E-INVOICING] Non-blocking queue warning for document ${id}:`, err?.message || err);
+      });
+  }
+
+  return result;
 }
 
-export async function cancelBusinessDocument(id: string) {
+export async function cancelBusinessDocument(id: string, ctx?: AuditContext) {
   const existing = await prisma.businessDocument.findUnique({ where: { id } });
 
   if (!existing) {
@@ -1030,12 +1044,26 @@ export async function cancelBusinessDocument(id: string) {
     throw badRequest("Only draft documents can be cancelled directly");
   }
 
-  return prisma.businessDocument.update({
+  const cancelled = await prisma.businessDocument.update({
     where: { id },
     data: {
       status: "CANCELLED",
     },
   });
+
+  if (ctx) {
+    await recordAuditLog(ctx, {
+      action: "DOCUMENT_CANCELLED",
+      entityType: "BusinessDocument",
+      entityId: id,
+      entityLabel: `${existing.type} ${existing.documentNumber}`,
+      oldValues: { status: existing.status },
+      newValues: { status: "CANCELLED" },
+      details: `Annulation document : ${existing.type} ${existing.documentNumber}`,
+    });
+  }
+
+  return cancelled;
 }
 
 export async function deleteBusinessDocument(id: string) {

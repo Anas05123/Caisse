@@ -7,6 +7,7 @@ import { loginSchema } from "../modules/auth/auth.schemas.js";
 import { revokeSession } from "../modules/auth/auth.session.js";
 import { login } from "../modules/auth/auth.service.js";
 import type { AuthenticatedRequest } from "../modules/auth/auth.types.js";
+import { extractAuditContext } from "../modules/audit/audit.service.js";
 
 export const authRouter = Router();
 
@@ -14,7 +15,7 @@ authRouter.post(
   "/login",
   asyncHandler(async (request, response) => {
     const input = parseBody(request, loginSchema);
-    const result = await login(input.identifier ?? input.email!, input.password);
+    const result = await login(input.identifier ?? input.email!, input.password, extractAuditContext(request));
     response.json(result);
   }),
 );

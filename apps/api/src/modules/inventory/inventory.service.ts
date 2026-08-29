@@ -3,6 +3,7 @@ import { Prisma, StockMovementType } from "@prisma/client";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber } from "../../lib/serialize.js";
+import { recordAuditLog, type AuditContext } from "../audit/audit.service.js";
 
 function contains(search?: string) {
   return search ? { contains: search, mode: "insensitive" as const } : undefined;
@@ -24,41 +25,134 @@ function productSelect() {
   } satisfies Prisma.ProductInclude;
 }
 
-export async function listProducts(search?: string) {
-  const products = await prisma.product.findMany({
-    where: search
-      ? {
-          OR: [
-            { code: contains(search) },
-            { barcode: contains(search) },
-            { name: contains(search) },
-            { category: { name: contains(search) } },
-          ],
-        }
-      : undefined,
-    include: productSelect(),
-    orderBy: [{ isActive: "desc" }, { name: "asc" }],
-  });
+interface ProductRowDto {
+  id: string;
+  code: string;
+  barcode: string | null;
+  name: string;
+  description: string | null;
+  categoryId: string;
+  categoryName: string;
+  unitLabel: string;
+  packagingFormat: string | null;
+  purchasePrice: number;
+  wholesalePrice: number;
+  retailPrice: number | null;
+  reorderPoint: number;
+  taxRate: number;
+  isActive: boolean;
+  totalStock: number;
+  createdAt: Date;
+}
 
-  return products.map((product) => ({
-    id: product.id,
-    code: product.code,
-    barcode: product.barcode,
-    name: product.name,
-    description: product.description,
-    categoryId: product.categoryId,
-    categoryName: product.category.name,
-    unitLabel: product.unitLabel,
-    packagingFormat: product.packagingFormat,
-    purchasePrice: decimalToNumber(product.purchasePrice),
-    wholesalePrice: decimalToNumber(product.wholesalePrice),
-    retailPrice: product.retailPrice ? decimalToNumber(product.retailPrice) : null,
-    reorderPoint: decimalToNumber(product.reorderPoint),
-    taxRate: decimalToNumber(product.taxRate),
-    isActive: product.isActive,
-    totalStock: product.stockLevels.reduce((sum, level) => sum + decimalToNumber(level.quantity), 0),
-    createdAt: product.createdAt.toISOString(),
-  }));
+export async function listProducts(search?: string) {
+  try {
+    if (search?.trim()) {
+      const s = search.trim();
+      const rows = await prisma.$queryRaw<ProductRowDto[]>`
+        SELECT 
+          p.id,
+          p.code,
+          p.barcode,
+          p.name,
+          p.description,
+          p."categoryId",
+          c.name AS "categoryName",
+          p."unitLabel",
+          p."packagingFormat",
+          p."purchasePrice"::float8 AS "purchasePrice",
+          p."wholesalePrice"::float8 AS "wholesalePrice",
+          p."retailPrice"::float8 AS "retailPrice",
+          p."reorderPoint"::float8 AS "reorderPoint",
+          p."taxRate"::float8 AS "taxRate",
+          p."isActive",
+          COALESCE(SUM(sl.quantity), 0)::float8 AS "totalStock",
+          p."createdAt"
+        FROM "Product" p
+        JOIN "Category" c ON c.id = p."categoryId"
+        LEFT JOIN "StockLevel" sl ON sl."productId" = p.id
+        WHERE (
+          p.code ILIKE ${'%' + s + '%'} OR
+          p.barcode ILIKE ${'%' + s + '%'} OR
+          p.name ILIKE ${'%' + s + '%'} OR
+          c.name ILIKE ${'%' + s + '%'}
+        )
+        GROUP BY p.id, c.name
+        ORDER BY p."isActive" DESC, p.name ASC
+      `;
+
+      return rows.map((r) => ({
+        ...r,
+        createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : new Date(r.createdAt).toISOString(),
+      }));
+    }
+
+    const rows = await prisma.$queryRaw<ProductRowDto[]>`
+      SELECT 
+        p.id,
+        p.code,
+        p.barcode,
+        p.name,
+        p.description,
+        p."categoryId",
+        c.name AS "categoryName",
+        p."unitLabel",
+        p."packagingFormat",
+        p."purchasePrice"::float8 AS "purchasePrice",
+        p."wholesalePrice"::float8 AS "wholesalePrice",
+        p."retailPrice"::float8 AS "retailPrice",
+        p."reorderPoint"::float8 AS "reorderPoint",
+        p."taxRate"::float8 AS "taxRate",
+        p."isActive",
+        COALESCE(SUM(sl.quantity), 0)::float8 AS "totalStock",
+        p."createdAt"
+      FROM "Product" p
+      JOIN "Category" c ON c.id = p."categoryId"
+      LEFT JOIN "StockLevel" sl ON sl."productId" = p.id
+      GROUP BY p.id, c.name
+      ORDER BY p."isActive" DESC, p.name ASC
+    `;
+
+    return rows.map((r) => ({
+      ...r,
+      createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : new Date(r.createdAt).toISOString(),
+    }));
+  } catch {
+    const products = await prisma.product.findMany({
+      where: search
+        ? {
+            OR: [
+              { code: contains(search) },
+              { barcode: contains(search) },
+              { name: contains(search) },
+              { category: { name: contains(search) } },
+            ],
+          }
+        : undefined,
+      include: productSelect(),
+      orderBy: [{ isActive: "desc" }, { name: "asc" }],
+    });
+
+    return products.map((product) => ({
+      id: product.id,
+      code: product.code,
+      barcode: product.barcode,
+      name: product.name,
+      description: product.description,
+      categoryId: product.categoryId,
+      categoryName: product.category.name,
+      unitLabel: product.unitLabel,
+      packagingFormat: product.packagingFormat,
+      purchasePrice: decimalToNumber(product.purchasePrice),
+      wholesalePrice: decimalToNumber(product.wholesalePrice),
+      retailPrice: product.retailPrice ? decimalToNumber(product.retailPrice) : null,
+      reorderPoint: decimalToNumber(product.reorderPoint),
+      taxRate: decimalToNumber(product.taxRate),
+      isActive: product.isActive,
+      totalStock: product.stockLevels.reduce((sum, level) => sum + decimalToNumber(level.quantity), 0),
+      createdAt: product.createdAt.toISOString(),
+    }));
+  }
 }
 
 export async function createProduct(input: {
@@ -75,14 +169,14 @@ export async function createProduct(input: {
   reorderPoint: number;
   taxRate: number;
   isActive: boolean;
-}) {
+}, ctx?: AuditContext) {
   const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
 
   if (!category) {
     throw badRequest("Selected category does not exist");
   }
 
-  return prisma.product.create({
+  const product = await prisma.product.create({
     data: {
       ...input,
       barcode: input.barcode || null,
@@ -91,16 +185,40 @@ export async function createProduct(input: {
       retailPrice: input.retailPrice ?? null,
     },
   });
+
+  if (ctx) {
+    await recordAuditLog(ctx, {
+      action: "PRODUCT_CREATED",
+      entityType: "Product",
+      entityId: product.id,
+      entityLabel: `${product.name} (${product.code})`,
+      newValues: {
+        code: product.code,
+        barcode: product.barcode,
+        name: product.name,
+        wholesalePrice: decimalToNumber(product.wholesalePrice),
+        purchasePrice: decimalToNumber(product.purchasePrice),
+        retailPrice: product.retailPrice ? decimalToNumber(product.retailPrice) : null,
+      },
+      details: `Article créé : ${product.name} (${product.code}) - Prix Vente: ${decimalToNumber(product.wholesalePrice).toFixed(3)} DT`,
+    });
+  }
+
+  return product;
 }
 
-export async function updateProduct(id: string, input: Parameters<typeof createProduct>[0]) {
+export async function updateProduct(
+  id: string,
+  input: Parameters<typeof createProduct>[0],
+  ctx?: AuditContext,
+) {
   const existing = await prisma.product.findUnique({ where: { id } });
 
   if (!existing) {
     throw notFound("Product not found");
   }
 
-  return prisma.product.update({
+  const updated = await prisma.product.update({
     where: { id },
     data: {
       ...input,
@@ -110,6 +228,47 @@ export async function updateProduct(id: string, input: Parameters<typeof createP
       retailPrice: input.retailPrice ?? null,
     },
   });
+
+  if (ctx) {
+    const oldWholesale = decimalToNumber(existing.wholesalePrice);
+    const newWholesale = input.wholesalePrice;
+    const oldPurchase = decimalToNumber(existing.purchasePrice);
+    const newPurchase = input.purchasePrice;
+
+    const isPriceChange = oldWholesale !== newWholesale || oldPurchase !== newPurchase;
+    const action = isPriceChange ? "PRODUCT_PRICE_CHANGED" : "PRODUCT_UPDATED";
+    const details = isPriceChange
+      ? `Prix modifié pour ${existing.name} (${existing.code}) : Vente ${oldWholesale.toFixed(3)} DT -> ${newWholesale.toFixed(3)} DT`
+      : `Article mis à jour : ${existing.name} (${existing.code})`;
+
+    await recordAuditLog(ctx, {
+      action,
+      entityType: "Product",
+      entityId: id,
+      entityLabel: `${existing.name} (${existing.code})`,
+      oldValues: {
+        code: existing.code,
+        barcode: existing.barcode,
+        name: existing.name,
+        wholesalePrice: oldWholesale,
+        purchasePrice: oldPurchase,
+        retailPrice: existing.retailPrice ? decimalToNumber(existing.retailPrice) : null,
+        taxRate: decimalToNumber(existing.taxRate),
+      },
+      newValues: {
+        code: input.code,
+        barcode: input.barcode ?? null,
+        name: input.name,
+        wholesalePrice: newWholesale,
+        purchasePrice: newPurchase,
+        retailPrice: input.retailPrice ?? null,
+        taxRate: input.taxRate,
+      },
+      details,
+    });
+  }
+
+  return updated;
 }
 
 export async function importProducts(rows: Array<{
@@ -740,4 +899,8 @@ export async function applyStockDeltaTransaction(
       createdBy: movement.createdBy?.fullName ?? null,
     },
   };
+}
+
+export async function countActiveProducts(): Promise<number> {
+  return prisma.product.count({ where: { isActive: true } });
 }
